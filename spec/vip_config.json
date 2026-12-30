@@ -1,0 +1,24 @@
+{
+  "id": "014",
+  "tag": "jtag",
+  "protocol": "JTAG",
+  "scope": "TAP reset, Run-Test/Idle and 1\u201332 bit IR or DR scan LSB first",
+  "deferred": "Chain discovery and boundary register semantics",
+  "outputs": {
+    "tck": 1,
+    "tms": 1,
+    "tdi": 1
+  },
+  "inputs": {
+    "tdo": 1
+  },
+  "request": {
+    "data": 32,
+    "ir": 1,
+    "len_m1": 5
+  },
+  "qualification": "NOT_RUN",
+  "approved_gates": [],
+  "schema": "vlsit_preview/1",
+  "status": "UNQUALIFIED"
+}

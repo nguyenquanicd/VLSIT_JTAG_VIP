@@ -1,0 +1,4 @@
+`ifndef JTAG_VIP_DEFINES_SVH
+`define JTAG_VIP_DEFINES_SVH
+`define JTAG_VIP_CHECK_ID "JTAG_001"
+`endif
