@@ -35,6 +35,7 @@ interface jtag_if(input logic clk, rst_n);
   clocking mon @(posedge clk);
     default input #1step;
     input rst_n, tck, tms, tdi, tdo;
+    input trst_n;
   endclocking
   jtag_checker u_checker (.*);
   `include "jtag_block.svh"

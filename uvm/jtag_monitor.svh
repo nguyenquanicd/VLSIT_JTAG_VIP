@@ -1,22 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+// New object per observation. No dependency on the driver or sequence item.
+class jtag_transfer extends uvm_sequence_item;
+  time started,finished;
+  bit aborted_by_reset,malformed;
+  longint unsigned start_cycle;
+  logic [31:0] words[$];
+  bit instruction;
+  int unsigned bits;
+  logic [31:0] shifted_out[$];
+  string reason;
+  `uvm_object_utils(jtag_transfer)
+  virtual function void do_copy(uvm_object rhs);
+    jtag_transfer source;
+    if(!$cast(source,rhs) || source==null) begin
+      `uvm_fatal("COPY","Unexpected transaction type")
+      return;
+    end
+    super.do_copy(rhs);
+    started=source.started;
+    finished=source.finished;
+    aborted_by_reset=source.aborted_by_reset;
+    malformed=source.malformed;
+    start_cycle=source.start_cycle;
+    words=source.words;
+    instruction=source.instruction;
+    bits=source.bits;
+    shifted_out=source.shifted_out;
+    reason=source.reason;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_transfer other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(words!==other.words) return 0;
+    if(instruction!==other.instruction) return 0;
+    if(bits!==other.bits) return 0;
+    if(shifted_out!==other.shifted_out) return 0;
+    return 1;
+  endfunction
+  virtual function string convert2string();
+    string text; text="jtag_transfer";
+    text={text,$sformatf(" started=%0h",started)};
+    text={text,$sformatf(" finished=%0h",finished)};
+    text={text,$sformatf(" aborted_by_reset=%0h",aborted_by_reset)};
+    text={text,$sformatf(" malformed=%0h",malformed)};
+    text={text,$sformatf(" start_cycle=%0h",start_cycle)};
+    foreach(words[i]) text={text,$sformatf(" words[%0d]=%0h",i,words[i])};
+    text={text,$sformatf(" instruction=%0h",instruction)};
+    text={text,$sformatf(" bits=%0h",bits)};
+    foreach(shifted_out[i]) text={text,$sformatf(" shifted_out[%0d]=%0h",i,shifted_out[i])};
+    text={text," ",reason};
+    return text;
+  endfunction
+  virtual function void do_record(uvm_recorder recorder);
+    super.do_record(recorder);
+    recorder.record_field("started",started,$bits(started),UVM_HEX);
+    recorder.record_field("finished",finished,$bits(finished),UVM_HEX);
+    recorder.record_field("aborted_by_reset",aborted_by_reset,$bits(aborted_by_reset),UVM_HEX);
+    recorder.record_field("malformed",malformed,$bits(malformed),UVM_HEX);
+    recorder.record_field("start_cycle",start_cycle,$bits(start_cycle),UVM_HEX);
+    foreach(words[i]) recorder.record_field($sformatf("words[%0d]",i),words[i],$bits(words[i]),UVM_HEX);
+    recorder.record_field("instruction",instruction,$bits(instruction),UVM_HEX);
+    recorder.record_field("bits",bits,$bits(bits),UVM_HEX);
+    foreach(shifted_out[i]) recorder.record_field($sformatf("shifted_out[%0d]",i),shifted_out[i],$bits(shifted_out[i]),UVM_HEX);
+    recorder.record_string("reason",reason);
+  endfunction
+  function new(string name="jtag_transfer");
+    super.new(name); started=$time;
+  endfunction
+endclass
+
 class jtag_monitor extends uvm_monitor;
   `uvm_component_utils(jtag_monitor)
   jtag_cfg cfg;
   uvm_analysis_port #(jtag_sample) samples;
+  typedef jtag_transfer transfer_t;
+  uvm_analysis_port #(transfer_t) transfers;
+  uvm_analysis_port #(int unsigned) outstanding_ap;
+  bit in_reset=1;
+  int unsigned outstanding;
+  longint unsigned cycle_count;
+  protected transfer_t active_items[$];
+  protected uvm_phase current_phase;
+  function transfer_t begin_transfer(string label);
+    transfer_t item;
+    item=transfer_t::type_id::create(label);
+    item.start_cycle=cycle_count;
+    if(!outstanding) current_phase.raise_objection(this,"receiving");
+    active_items.push_back(item);
+    outstanding=active_items.size(); outstanding_ap.write(outstanding);
+    return item;
+  endfunction
+  virtual function void post_observe(transfer_t item);
+  endfunction
+  function void publish(transfer_t item);
+    int index;
+    index=-1;
+    foreach(active_items[j]) if(active_items[j]==item) begin index=j; break; end
+    if(index<0) return;
+    active_items.delete(index);
+    item.finished=$time; outstanding=active_items.size();
+    if(item.aborted_by_reset) item.reason="reset";
+    else if(item.malformed && !item.reason.len()) item.reason="framing";
+    post_observe(item);
+    if(cfg.trace_en) `uvm_info("OBSERVED",item.convert2string(),UVM_MEDIUM)
+    if(cfg.en_monitor_ap) transfers.write(item);
+    outstanding_ap.write(outstanding);
+    if(!outstanding) current_phase.drop_objection(this,"received");
+  endfunction
+  function void terminate_partial(bit reset,string reason="framing");
+    while(active_items.size()) begin
+      transfer_t partial;
+      partial=active_items[0]; partial.aborted_by_reset=reset; partial.malformed=!reset; partial.reason=reason;
+      publish(partial);
+    end
+    flush_decoder();
+  endfunction
   function new(string name,uvm_component parent);
-    super.new(name,parent); samples=new("samples",this);
+    super.new(name,parent); transfers=new("transfers",this);
+    outstanding_ap=new("outstanding_ap",this); samples=new("samples",this);
   endfunction
   task run_phase(uvm_phase phase);
     jtag_sample pkt;
+    current_phase=phase;
+    if(cfg.drain_time_ns) phase.phase_done.set_drain_time(this,cfg.drain_time_ns*1ns);
+    flush_decoder();
     forever begin
       @(cfg.vif.mon);
-      if(cfg.vif.mon.rst_n!==1) continue;
+      cycle_count++;
+      if(cfg.vif.mon.rst_n!==1) begin
+        if(!in_reset) terminate_partial(1);
+        in_reset=1; continue;
+      end
+      in_reset=0;
+      if(cfg.decode_limit && active_items.size() &&
+         cycle_count-active_items[0].start_cycle>=cfg.decode_limit)
+        terminate_partial(0,"timeout");
       pkt=jtag_sample::type_id::create("pkt");
       pkt.stamp=$time;
+      pkt.trst_n=cfg.vif.mon.trst_n;
       pkt.tck=cfg.vif.mon.tck;
       pkt.tms=cfg.vif.mon.tms;
       pkt.tdi=cfg.vif.mon.tdi;
       pkt.tdo=cfg.vif.mon.tdo;
+      decode_step(pkt);
       samples.write(pkt);
     end
   endtask
+
+  int tap;
+  bit last_tck;
+  transfer_t scan;
+  int next0[16]='{1,1,3,4,4,6,6,4,1,10,11,11,13,13,11,1};
+  int next1[16]='{0,2,9,5,5,8,7,8,2,0,12,12,15,14,15,2};
+  function void flush_decoder();
+    tap=0; last_tck=0; scan=null;
+  endfunction
+
+  function void decode_step(jtag_sample p);
+
+    bit rising,falling;
+    rising=!last_tck && p.tck===1; falling=last_tck && p.tck===0; last_tck=p.tck;
+    if(p.trst_n===0) begin terminate_partial(1); return; end
+    if(falling && (tap inside {8,15}) && scan!=null) begin
+      publish(scan); scan=null;
+    end
+    if(!rising) return;
+    if($isunknown(p.tms)) begin terminate_partial(0); return; end
+    if(tap inside {3,10}) begin
+      scan=begin_transfer("scan"); scan.instruction=tap==10;
+    end
+    if((tap inside {4,11}) && scan!=null) begin
+      if(scan.bits%32==0) begin scan.words.push_back(0); scan.shifted_out.push_back(0); end
+      scan.words[scan.bits/32][scan.bits%32]=p.tdi;
+      scan.shifted_out[scan.bits/32][scan.bits%32]=p.tdo;
+      scan.bits++;
+    end
+    tap=p.tms?next1[tap]:next0[tap];
+  endfunction
 endclass
