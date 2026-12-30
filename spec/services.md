@@ -1,0 +1,27 @@
+# JTAG sequenced operations
+
+p_stream is the raw reset-selected data path. Decode BYPASS and IDCODE with the actual chain description. Pin reset is active low.
+
+## Example inside a UVM task
+
+```systemverilog
+jtag_discover_chain_seq s = new();
+s.command.p_max_devices=8;
+s.start(agent.sequencer);
+```
+
+[Service commands](../uvm/jtag_services.svh)
+
+| Sequence | Inputs | In/out | Outputs |
+|---|---|---|---|
+| jtag_discover_chain_seq | p_max_devices | — | p_stream |
+| jtag_reset_pin_seq | p_cycles | — | — |
+
+## Dependent operations
+
+Queue distinct jtag_item instances or the corresponding command classes (replace the final _seq with _cmd) in jtag_chain_seq.requests. The sequence locks the sequencer, clones each request and stores the completed copy in results. Override prepare_step to consume earlier results before sending the next request. first_error is zero based and defaults to −1. Set stop_on_error to zero to continue after a device error. Reset or watchdog abort always stops the chain.
+
+Each service uses the existing active driver's hooks and watchdog. Configure all arguments explicitly. Use command.completion and command.status first. Output and in/out arguments may be stale after cancellation. Inspect protocol fields for device outcomes. Sequencer ownership does not imply a continuous chip select or a bus lock.
+
+
+Runtime qualification remains deferred.

@@ -4,6 +4,7 @@ package jtag_vip_pkg;
   `include "uvm_macros.svh"
   `include "jtag_item.svh"
   `include "jtag_cfg.svh"
+  `include "jtag_services.svh"
   `include "jtag_driver.svh"
   `include "jtag_monitor.svh"
   `include "jtag_coverage.svh"

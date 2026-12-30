@@ -16,7 +16,7 @@ interface jtag_if(input logic clk, rst_n);
     tms=m; tdi=d; tick(); captured=tdo; tck=1; tick(); tck=0;
   endtask
   task automatic idle();
-    tck='0; tms='0; tdi='0; tap_ready=0; tms=1;
+    trst_n=1; tck='0; tms=1; tdi='0; tap_ready=0;
   endtask
   task automatic transfer(
     input bit [31:0] data,

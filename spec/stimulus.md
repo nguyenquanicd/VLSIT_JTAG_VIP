@@ -39,3 +39,8 @@ Observed fields include instruction, bits. These are coverage definitions. No co
 - [uvm/jtag_monitor.svh](../uvm/jtag_monitor.svh)
 - [uvm/jtag_vip_pkg.sv](../uvm/jtag_vip_pkg.sv)
 - [uvm/seq/jtag_library.svh](../uvm/seq/jtag_library.svh)
+
+
+## Sequenced operations
+
+See [multi-step UVM operations](services.md) for command fields and an example.

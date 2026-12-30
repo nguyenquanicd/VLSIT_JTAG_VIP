@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+// Commands execute in the active driver under its reset and timeout policy.
+virtual class jtag_service_item extends jtag_item;
+  function new(string name="jtag_service_item");
+    super.new(name);
+    extended_mode=1;
+  endfunction
+  pure virtual task execute(virtual jtag_if bus);
+endclass
+
+class jtag_service_seq #(type CMD=jtag_item) extends uvm_sequence #(jtag_item);
+  typedef jtag_service_seq #(CMD) self_t;
+  `uvm_object_param_utils(self_t)
+  CMD command;
+  function new(string name="jtag_service_seq");
+    super.new(name);
+    command=CMD::type_id::create("command");
+  endfunction
+  virtual task body();
+    if(command==null) `uvm_fatal("SERVICE","Missing command")
+    start_item(command);
+    finish_item(command);
+  endtask
+endclass
+
+class jtag_discover_chain_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_discover_chain_cmd)
+  int unsigned p_max_devices; // input
+  bit p_stream[$]; // output
+  function new(string name="jtag_discover_chain_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_discover_chain_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_max_devices=src.p_max_devices;
+    p_stream=src.p_stream;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_discover_chain_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_max_devices!==other.p_max_devices) return 0;
+    if(p_stream!==other.p_stream) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    if(!p_max_devices || p_max_devices>65535) begin status=1; return; end
+    bus.discover_chain(p_max_devices,
+      p_stream);
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_discover_chain_cmd) jtag_discover_chain_seq;
+
+class jtag_reset_pin_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_reset_pin_cmd)
+  int unsigned p_cycles=2; // input
+  function new(string name="jtag_reset_pin_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_reset_pin_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_cycles=src.p_cycles;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_reset_pin_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_cycles!==other.p_cycles) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    if(!p_cycles) begin status=1; return; end
+    bus.reset_pin(p_cycles);
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_reset_pin_cmd) jtag_reset_pin_seq;
+
+// Keep a dependent series on one sequencer. Results are independent copies.
+class jtag_chain_seq extends uvm_sequence #(jtag_item);
+  `uvm_object_utils(jtag_chain_seq)
+  jtag_item requests[$],results[$];
+  bit stop_on_error=1;
+  int first_error;
+  function new(string name="jtag_chain_seq");
+    super.new(name);
+  endfunction
+  virtual function void prepare_step(int unsigned index_in_chain,jtag_item q);
+  endfunction
+  virtual task body();
+    jtag_item q;
+    first_error=-1;
+    results.delete();
+    foreach(requests[i]) if(requests[i]==null) `uvm_fatal("CHAIN","Null request")
+    if(!requests.size()) return;
+    lock();
+    foreach(requests[i]) begin
+      if(!$cast(q,requests[i].clone()) || q==null)
+        `uvm_fatal("CHAIN","Clone failed")
+      prepare_step(i,q);
+      start_item(q);
+      finish_item(q);
+      results.push_back(q);
+      if(q.completion!=jtag_item::OK) begin
+        if(first_error<0) first_error=i;
+        if(stop_on_error || q.aborted) break;
+      end
+    end
+    unlock();
+  endtask
+endclass

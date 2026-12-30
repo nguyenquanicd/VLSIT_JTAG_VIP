@@ -52,5 +52,10 @@
     "instruction",
     "bits"
   ],
-  "injection": "UNKNOWN_TMS"
+  "injection": "UNKNOWN_TMS",
+  "service_sequences": [
+    "jtag_discover_chain_seq",
+    "jtag_reset_pin_seq",
+    "jtag_chain_seq"
+  ]
 }

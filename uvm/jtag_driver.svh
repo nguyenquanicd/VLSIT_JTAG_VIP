@@ -8,6 +8,7 @@ class jtag_driver extends uvm_driver #(jtag_item);
   virtual function void post_drive(jtag_item item);
   endfunction
   task run_phase(uvm_phase phase);
+    jtag_service_item service;
     bit done,reset_seen;
     cfg.vif.idle();
     forever begin
@@ -28,7 +29,8 @@ class jtag_driver extends uvm_driver #(jtag_item);
                 cfg.vif.tck=0; cfg.vif.tick(); cfg.vif.tms='x; cfg.vif.tck=1;
                 cfg.vif.tick();
                 cfg.vif.idle();
-              end else if(req.extended_mode)
+              end else if($cast(service,req)) service.execute(cfg.vif);
+              else if(req.extended_mode)
                 cfg.vif.transfer_block(req.opt_ir, req.opt_bit_count, req.opt_raw_path, req.opt_pause_cycles, req.opt_idle_cycles, req.opt_force_reset,
                                        req.words,req.masks,req.responses,req.status);
               else cfg.vif.transfer(req.data, req.ir, req.len_m1, req.result);
