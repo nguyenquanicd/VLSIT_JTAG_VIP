@@ -8,6 +8,7 @@ class jtag_transfer extends uvm_sequence_item;
   bit instruction;
   int unsigned bits;
   logic [31:0] shifted_out[$];
+  int unsigned pause_entries,pause_clocks,resume_count;
   string reason;
   `uvm_object_utils(jtag_transfer)
   virtual function void do_copy(uvm_object rhs);
@@ -26,11 +27,17 @@ class jtag_transfer extends uvm_sequence_item;
     instruction=source.instruction;
     bits=source.bits;
     shifted_out=source.shifted_out;
+    pause_entries=source.pause_entries;
+    pause_clocks=source.pause_clocks;
+    resume_count=source.resume_count;
     reason=source.reason;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     jtag_transfer other;
     if(!$cast(other,rhs) || other==null) return 0;
+    if(pause_entries!=other.pause_entries) return 0;
+    if(pause_clocks!=other.pause_clocks) return 0;
+    if(resume_count!=other.resume_count) return 0;
     if(words!==other.words) return 0;
     if(instruction!==other.instruction) return 0;
     if(bits!==other.bits) return 0;
@@ -49,6 +56,9 @@ class jtag_transfer extends uvm_sequence_item;
     text={text,$sformatf(" bits=%0h",bits)};
     foreach(shifted_out[i]) text={text,$sformatf(" shifted_out[%0d]=%0h",i,shifted_out[i])};
     text={text," ",reason};
+    text={text,$sformatf(" pause_entries=%0d",pause_entries)};
+    text={text,$sformatf(" pause_clocks=%0d",pause_clocks)};
+    text={text,$sformatf(" resume_count=%0d",resume_count)};
     return text;
   endfunction
   virtual function void do_record(uvm_recorder recorder);
@@ -62,6 +72,9 @@ class jtag_transfer extends uvm_sequence_item;
     recorder.record_field("instruction",instruction,$bits(instruction),UVM_HEX);
     recorder.record_field("bits",bits,$bits(bits),UVM_HEX);
     foreach(shifted_out[i]) recorder.record_field($sformatf("shifted_out[%0d]",i),shifted_out[i],$bits(shifted_out[i]),UVM_HEX);
+    recorder.record_field("pause_entries",pause_entries,32,UVM_DEC);
+    recorder.record_field("pause_clocks",pause_clocks,32,UVM_DEC);
+    recorder.record_field("resume_count",resume_count,32,UVM_DEC);
     recorder.record_string("reason",reason);
   endfunction
   function new(string name="jtag_transfer");
@@ -170,6 +183,11 @@ class jtag_monitor extends uvm_monitor;
     if($isunknown(p.tms)) begin terminate_partial(0); return; end
     if(tap inside {3,10}) begin
       scan=begin_transfer("scan"); scan.instruction=tap==10;
+    end
+    if(scan!=null) begin
+      if((tap inside {5,12}) && !p.tms) scan.pause_entries++;
+      if(tap inside {6,13}) scan.pause_clocks++;
+      if((tap inside {7,14}) && !p.tms) scan.resume_count++;
     end
     if((tap inside {4,11}) && scan!=null) begin
       if(scan.bits%32==0) begin scan.words.push_back(0); scan.shifted_out.push_back(0); end

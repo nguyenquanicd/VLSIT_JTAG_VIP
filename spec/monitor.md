@@ -34,3 +34,8 @@ See [target behavior](peer_modes.md), [combined transfers](combinations.md), [ad
 ## Status
 
 Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Pause and resume tracking
+
+Each scan counts pause_entries, pause_clocks and resume_count across IR or DR pause loops. A pause ending in Update contributes no resume. Coverage distinguishes repeated interruptions and resumption by scan type.

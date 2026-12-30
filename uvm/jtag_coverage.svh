@@ -32,6 +32,9 @@ class jtag_transfer_coverage extends uvm_subscriber #(jtag_transfer);
     }
     cp_instruction: coverpoint x.instruction { option.auto_bin_max=16; }
     cp_bits: coverpoint x.bits { option.auto_bin_max=16; }
+    interruptions: coverpoint x.pause_entries { bins uninterrupted={0}; bins once={1}; bins repeated={[2:$]}; }
+    resumes: coverpoint x.resume_count { bins none_seen={0}; bins resumed={[1:$]}; }
+    by_pause: cross cp_instruction,interruptions,resumes;
     by_length: cross cp_instruction,span;
     by_bits: cross cp_instruction,cp_bits;
   endgroup

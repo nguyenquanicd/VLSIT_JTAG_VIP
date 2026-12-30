@@ -57,5 +57,6 @@
     "jtag_discover_chain_seq",
     "jtag_reset_pin_seq",
     "jtag_chain_seq"
-  ]
+  ],
+  "monitor_extension": "Pause and resume tracking"
 }
