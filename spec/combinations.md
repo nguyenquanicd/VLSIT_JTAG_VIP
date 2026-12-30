@@ -24,3 +24,7 @@ Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is 
 ## Variable-length boundary and custom data registers
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+## Chain discovery
+
+See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.

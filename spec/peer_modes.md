@@ -28,3 +28,7 @@ See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).
 ## Paused and repeated scans
 
 See [segmented scans and retained DR values](segmented.md).
+
+## Chain discovery
+
+See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.

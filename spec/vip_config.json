@@ -58,7 +58,8 @@
     "jtag_reset_pin_seq",
     "jtag_chain_seq",
     "jtag_scan_chain_seq",
-    "jtag_chain_program_seq"
+    "jtag_chain_program_seq",
+    "jtag_inventory_chain_seq"
   ],
   "monitor_extension": "Pause and resume tracking",
   "responder_api": "post_key",

@@ -43,3 +43,7 @@ Connect three TAPs with IR widths 5, 4 and 8 in order from TDO to TDI. Configure
 define_register takes a low-word-first instruction, DR bit length, seed words and writable mask words. Supply one word per 32 bits, rounding up. An empty writable queue enables all valid bits. BYPASS and IDCODE remain reserved. Configure policies before traffic. Update-DR applies only enabled bits. The next Capture-DR returns that stored value. Reset restores the seed. The first example register preserves its top four bits.
 
 A queued post_ir response overrides one capture. The stored register takes priority over legacy opcode and FIFO policies. The next update still applies the register mask. Update notices carry shifted data in data and applied masks in mask. These policies provide stimulus only. Independent RTL qualification remains pending.
+
+## Chain discovery
+
+See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.

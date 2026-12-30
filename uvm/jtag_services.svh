@@ -256,3 +256,73 @@ class jtag_chain_program_cmd extends jtag_service_item;
   endtask
 endclass
 typedef jtag_service_seq #(jtag_chain_program_cmd) jtag_chain_program_seq;
+
+
+class jtag_inventory_chain_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_inventory_chain_cmd)
+  int unsigned p_max_devices; // input
+  int unsigned p_max_ir_bits; // input
+  int unsigned p_expected_widths[$]; // input
+  logic p_reset_capture[$]; // output
+  logic p_ir_capture[$]; // output
+  logic p_bypass_capture[$]; // output
+  logic [31:0] p_devices[$]; // output
+  int unsigned p_widths[$]; // output
+  int unsigned p_reset_length; // output
+  int unsigned p_ir_length; // output
+  int unsigned p_bypass_length; // output
+  int unsigned p_status; // output
+  function new(string name="jtag_inventory_chain_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_inventory_chain_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_max_devices=src.p_max_devices;
+    p_max_ir_bits=src.p_max_ir_bits;
+    p_expected_widths=src.p_expected_widths;
+    p_reset_capture=src.p_reset_capture;
+    p_ir_capture=src.p_ir_capture;
+    p_bypass_capture=src.p_bypass_capture;
+    p_devices=src.p_devices;
+    p_widths=src.p_widths;
+    p_reset_length=src.p_reset_length;
+    p_ir_length=src.p_ir_length;
+    p_bypass_length=src.p_bypass_length;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_inventory_chain_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_max_devices!==other.p_max_devices) return 0;
+    if(p_max_ir_bits!==other.p_max_ir_bits) return 0;
+    if(p_expected_widths!==other.p_expected_widths) return 0;
+    if(p_reset_capture!==other.p_reset_capture) return 0;
+    if(p_ir_capture!==other.p_ir_capture) return 0;
+    if(p_bypass_capture!==other.p_bypass_capture) return 0;
+    if(p_devices!==other.p_devices) return 0;
+    if(p_widths!==other.p_widths) return 0;
+    if(p_reset_length!==other.p_reset_length) return 0;
+    if(p_ir_length!==other.p_ir_length) return 0;
+    if(p_bypass_length!==other.p_bypass_length) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    bus.inventory_chain(p_max_devices,
+      p_max_ir_bits,
+      p_expected_widths,
+      p_reset_capture,
+      p_ir_capture,
+      p_bypass_capture,
+      p_devices,
+      p_widths,
+      p_reset_length,
+      p_ir_length,
+      p_bypass_length,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_inventory_chain_cmd) jtag_inventory_chain_seq;

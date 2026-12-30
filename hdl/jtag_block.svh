@@ -150,3 +150,142 @@ task automatic chain_program(input int unsigned ir_widths[$],dr_widths[$],
   end
   status=0;
 endtask
+
+
+// Measure shift latency with a run of zeroes followed by ones. The
+// trailing ones also select BYPASS on Update-IR for an in-range chain.
+task automatic measure_path(input bit ir_scan,input int unsigned bound,
+    output logic initial_bits[$],output int unsigned length,status);
+  initial_bits.delete(); length=0; status=0; tap_ready=0;
+  pulse(1,0); if(ir_scan) pulse(1,0);
+  pulse(0,0); pulse(0,0);
+  repeat(bound) begin
+    pulse(0,0);
+    initial_bits.push_back(captured);
+  end
+  for(int i=0;i<=bound;i++) begin
+    pulse(i==bound,1);
+    if($isunknown(captured)) status=2;
+    else if(!i && captured && !status) status=3;
+    else if(captured && !length) length=i;
+    else if(!captured && length && !status) status=3;
+  end
+  pulse(1,0); pulse(0,0); tap_ready=1;
+  if(!length && !status) status=3;
+  if(!status) while(initial_bits.size()>length) void'(initial_bits.pop_back());
+endtask
+
+// Adjacent known widths fix the relative positions of Capture-IR
+// signatures. Unknown widths separate the groups by at least two bits.
+// Place groups greedily from each end. Equal extrema imply uniqueness.
+function automatic bit place_ir_groups(input logic bits_in[$],
+    input int unsigned hints[$],input bit backwards,output int unsigned starts[$]);
+  int first,last,limit,lo,hi;
+  longint span,candidate,offset;
+  starts.delete();
+  repeat(hints.size()) starts.push_back(0);
+  first=0; last=hints.size()-1; limit=backwards?bits_in.size():0;
+  while(first>=0 && last<hints.size()) begin
+    bit found;
+    if(backwards) begin
+      first=last;
+      while(first>0 && hints[first-1]) first--;
+    end else begin
+      last=first;
+      while(last+1<hints.size() && hints[last]) last++;
+    end
+    span=0;
+    for(int k=first;k<=last;k++) span+=hints[k]?hints[k]:2;
+    if(span>bits_in.size()) return 0;
+    lo=backwards?0:limit;
+    hi=(backwards?limit:bits_in.size())-span;
+    if(!first) hi=0;
+    if(last+1==hints.size() && hints[last]) lo=bits_in.size()-span;
+    if(lo>hi || lo<0 || hi+span>bits_in.size() ||
+       (backwards && hi+span>limit) || (!backwards && lo<limit)) return 0;
+    found=0;
+    for(candidate=backwards?hi:lo; candidate>=lo && candidate<=hi;
+        candidate+=backwards?-1:1) begin
+      offset=candidate; found=1;
+      for(int k=first;k<=last;k++) begin
+        // Unknown bits are possible boundaries, never proof of a match.
+        if(bits_in[offset]===0 || bits_in[offset+1]===1) begin found=0; break; end
+        starts[k]=offset;
+        offset+=hints[k]?hints[k]:2;
+      end
+      if(found) break;
+    end
+    if(!found) return 0;
+    if(backwards) begin limit=candidate; last=first-1; if(last<0) break; end
+    else begin limit=candidate+span; first=last+1; if(first>=hints.size()) break; end
+  end
+  return 1;
+endfunction
+
+// Width hints use the same TDO-first order as scan_chain. A missing
+// hint vector requests inference from Capture-IR boundaries.
+task automatic inventory_chain(input int unsigned max_devices,max_ir_bits,
+    input int unsigned expected_widths[$],
+    output logic reset_capture[$],ir_capture[$],bypass_capture[$],
+    output logic [31:0] devices[$],output int unsigned widths[$],
+    output int unsigned reset_length,ir_length,bypass_length,status);
+  longint unsigned total;
+  int pos;
+  logic [31:0] part;
+  status=1;
+  reset_length=0; ir_length=0; bypass_length=0;
+  reset_capture.delete(); ir_capture.delete(); bypass_capture.delete();
+  devices.delete(); widths.delete();
+  if(!max_devices || max_devices>32'h03ffffff || max_ir_bits<2 ||
+     max_ir_bits>=32'h7fffffff || expected_widths.size()>max_devices) return;
+  total=0;
+  foreach(expected_widths[i]) begin
+    if(expected_widths[i]==1) return;
+    total+=expected_widths[i]?expected_widths[i]:2;
+  end
+  if(total>max_ir_bits) return;
+  tap_ready=0;
+  repeat(5) pulse(1,0); pulse(0,0);
+  measure_path(0,32*max_devices,reset_capture,reset_length,status);
+  if(status) return;
+  pos=0;
+  while(pos<reset_length) begin
+    if(devices.size()>=max_devices) begin status=3; return; end
+    if($isunknown(reset_capture[pos])) begin status=2; return; end
+    if(!reset_capture[pos]) begin devices.push_back(0); pos++; end
+    else begin
+      if(reset_length-pos<32) begin status=4; return; end
+      for(int j=0;j<32;j++) begin part[j]=reset_capture[pos]; pos++; end
+      if($isunknown(part)) begin status=2; return; end
+      if(part=='1) begin status=4; return; end
+      devices.push_back(part);
+    end
+  end
+  measure_path(1,max_ir_bits,ir_capture,ir_length,status);
+  if(!status) measure_path(0,max_devices,bypass_capture,bypass_length,status);
+  // Restore reset-selected instructions, including on measurement errors.
+  repeat(5) pulse(1,0); pulse(0,0); tap_ready=1;
+  if(status) return;
+  if(bypass_length!=devices.size()) begin status=5; return; end
+  foreach(bypass_capture[i]) begin
+    if($isunknown(bypass_capture[i])) begin status=2; return; end
+    if(bypass_capture[i]) begin status=5; return; end
+  end
+  if(expected_widths.size() && expected_widths.size()!=devices.size()) begin
+    status=6; return;
+  end
+  begin
+    int unsigned hints[$],earliest[$],latest[$];
+    hints=expected_widths;
+    if(!hints.size()) repeat(devices.size()) hints.push_back(0);
+    if(!place_ir_groups(ir_capture,hints,0,earliest) ||
+       !place_ir_groups(ir_capture,hints,1,latest)) begin status=6; return; end
+    if(earliest!=latest) begin status=7; return; end
+    foreach(earliest[i]) begin
+      pos=earliest[i];
+      if($isunknown({ir_capture[pos],ir_capture[pos+1]})) begin status=2; return; end
+    end
+    foreach(earliest[i])
+      widths.push_back((i+1==devices.size()?ir_length:earliest[i+1])-earliest[i]);
+  end
+endtask

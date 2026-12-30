@@ -55,3 +55,7 @@ The manifest uses MSB-first binary strings. Set opcode when a declaration has wi
 ## Paused and repeated scans
 
 See [segmented scans and retained DR values](segmented.md).
+
+## Chain discovery
+
+See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.
