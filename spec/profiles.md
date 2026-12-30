@@ -6,7 +6,7 @@ Run python tools/bsdl.py device.bsdl --sv to emit bsdl_pad_bank to stdout. Index
 
 ## Integration
 
-Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
+Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages.
 
 Use sim/jtag_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -24,3 +24,8 @@ Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is 
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

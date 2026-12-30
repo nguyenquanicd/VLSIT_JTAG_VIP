@@ -22,7 +22,7 @@ IR and selected DR widths are 1–64. Request meta distinguishes IR from DR upda
 
 ## Limits
 
-Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness. See [extension API](extensions.md) for details. No qualification results.
+Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -44,3 +44,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

@@ -25,3 +25,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

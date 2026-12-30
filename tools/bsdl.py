@@ -83,6 +83,26 @@ def pad_bank(result, unknown="0"):
             " always_ff @(negedge tck or negedge trst_n)",
             f"   if(!trst_n) latched<={count}'b{''.join(safe)}; else if(update) latched<=sr;",
             "endmodule"]
+    # Optional resolved wrapper, with weak drive only when the associated
+    # boundary output is disabled. External drivers use the same tri nets.
+    lines += [f"module bsdl_board #(parameter logic [{n-1}:0] PULL_UP='0, PULL_DOWN='0)(",
+              " input logic tck,trst_n,cap,shift,update,extest,tdi,",
+              f" input logic [{n-1}:0] core_out,core_oe,",
+              f" inout tri [{n-1}:0] pads, output wire [{n-1}:0] core_in,output wire tdo);",
+              f" wire [{n-1}:0] pad_out,pad_oe;",
+              " bsdl_pad_bank bank(.pad_in(pads),.*);",
+              f" for(genvar j=0;j<{n};j++) begin : resolve_pad",
+              "   assign pads[j]=pad_oe[j]?pad_out[j]:1'bz;",
+              "   assign (weak1,weak0) pads[j]=PULL_UP[j]?1'b1:1'bz;",
+              "   assign (weak1,weak0) pads[j]=PULL_DOWN[j]?1'b0:1'bz;",
+              " end"]
+    for _,(_,name,kind,_,*opts) in sorted(cells.items()):
+        if kind.upper() in ("OUTPUT3","BIDIR") and len(opts)>2:
+            value={"PULL0":"0","PULL1":"1","WEAK0":"0","WEAK1":"1"}.get(opts[2].upper())
+            if value is not None:
+                pin=pins.index(name.upper())
+                lines.append(f" assign (weak1,weak0) pads[{pin}]=(extest && !pad_oe[{pin}])?1'b{value}:1'bz;")
+    lines.append("endmodule")
     return "\n".join(lines)
 
 

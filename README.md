@@ -26,7 +26,7 @@ The preview configuration documents the source interface. It has not been approv
 
 Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
-**Current limits** — Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
+**Current limits** — Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages.
 
 
 ## Extended profile
@@ -42,3 +42,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

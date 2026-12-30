@@ -1,0 +1,21 @@
+# JTAG · BSDL pad generation with resolved board pulls
+
+## Usage
+
+Both --sv generation paths emit bsdl_board beside bsdl_pad_bank. Connect pads to resolved tri nets. PULL_UP and PULL_DOWN are static board masks in generated pin order. Weak disable states from BSDL apply only when the selected EXTEST driver releases a pad. External strong drivers can override them.
+
+## Integration
+
+Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages.
+
+Use sim/jtag_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
+
+## Implementation
+
+- [tools/bsdl.py](../tools/bsdl.py)
+
+See [advanced modes](modes.md), [profile API](profiles.md), [earlier extensions](extensions.md), [responder](responder.md) and [transfer tasks](block_api.md).
+
+## Status
+
+Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.

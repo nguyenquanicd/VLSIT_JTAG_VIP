@@ -24,7 +24,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TAP peer, TRST, chain discovery and BSDL attribute extraction. Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
-Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness. See [responder usage](responder.md).
+Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages. See [responder usage](responder.md).
 
 
 ## Extended profile
@@ -40,3 +40,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

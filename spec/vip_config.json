@@ -3,7 +3,7 @@
   "tag": "jtag",
   "protocol": "JTAG",
   "scope": "Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell",
-  "deferred": "Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.",
+  "deferred": "Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages.",
   "outputs": {
     "tck": 1,
     "tms": 1,
@@ -34,5 +34,6 @@
   "role_extension": "TAP peer, TRST, chain discovery and BSDL attribute extraction",
   "extensions": "VHDL-backed attribute evaluation and boundary cell pad bank",
   "profile": "BSDL-driven SystemVerilog boundary pad generation",
-  "advanced_modes": "Elaborated BSDL to boundary logic with reset and disable policy"
+  "advanced_modes": "Elaborated BSDL to boundary logic with reset and disable policy",
+  "combinations": "BSDL pad generation with resolved board pulls"
 }

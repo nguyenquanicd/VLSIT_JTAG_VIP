@@ -6,7 +6,7 @@ Use tools/bsdl.py for literals or tools/bsdl_ghdl.py device.bsd --work /external
 
 ## Integration limits
 
-Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
+Use trusted matching VHDL packages for elaboration. Digital strength resolution does not model continuous voltages.
 
 Use the updated sim/jtag_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -31,3 +31,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Elaborated BSDL to boundary logic with reset and disable policy
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## BSDL pad generation with resolved board pulls
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.
