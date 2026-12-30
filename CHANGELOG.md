@@ -15,3 +15,8 @@ Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idl
 ## Unreleased extended profile
 
 VHDL-backed attribute evaluation and boundary cell pad bank. See [integration notes](spec/extensions.md).
+
+
+## BSDL-driven SystemVerilog boundary pad generation
+
+See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.

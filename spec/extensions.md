@@ -6,7 +6,7 @@ Use tools/bsdl.py for literals or tools/bsdl_ghdl.py device.bsd --work /external
 
 ## Integration limits
 
-GHDL is an optional external dependency. Adapt arbitrary BSDL cell order to the parallel pad bank in the board harness.
+Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler.
 
 Use the updated sim/jtag_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -21,3 +21,8 @@ Use the updated sim/jtag_vip.f from the repository root with UVM compiled first.
 ## Reference and evidence
 
 Design reference — IEEE 1149.1 and BSDL integration. Development source only. Simulation, conformance, coverage, mutation and independent RTL qualification are NOT_RUN. Never substitute these stimulus utilities for a separately sourced RTL DUT.
+
+
+## BSDL-driven SystemVerilog boundary pad generation
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.

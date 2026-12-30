@@ -1,6 +1,76 @@
 """Extract common TAP attributes from one BSDL entity."""
 import json,re,sys
 from pathlib import Path
+def expand(value, constants, stack=()):
+    parts=[]
+    for part in re.findall(r'"(?:[^"]|"")*"|[^&"]+',value):
+        key=part.strip().upper()
+        if not key:
+            continue
+        if key in stack:
+            raise ValueError("Circular BSDL constant "+key)
+        if key in constants:
+            parts.append(expand(constants[key],constants,stack+(key,)))
+        elif key.startswith('"'):
+            parts.append(part[1:-1].replace('""','"'))
+        else:
+            parts.append(part.strip())
+    return "".join(parts)
+
+
+def pad_bank(result):
+    """Emit a boundary shift register with parallel pins ordered by first cell."""
+    cells={int(k):v for k,v in result["cells"].items()}
+    count=int(result["attributes"].get("BOUNDARY_LENGTH",len(cells)))
+    if not count or set(cells)!=set(range(count)):
+        raise ValueError("Missing or noncontiguous boundary cells")
+    pins=list(dict.fromkeys(v[1].upper() for _,v in sorted(cells.items()) if v[1]!="*"))
+    if not pins:
+        raise ValueError("No parallel pins")
+    n=len(pins)
+    lines=["module bsdl_pad_bank(input logic tck,trst_n,cap,shift,update,extest,tdi,",
+           f" input logic [{n-1}:0] pad_in,core_out,core_oe,",
+           f" output logic [{n-1}:0] pad_out,pad_oe,core_in,output wire tdo);",
+           f" logic [{count-1}:0] sr,latched,sample;",
+           " assign tdo=sr[0];"," always_comb begin",
+           "   pad_out=core_out; pad_oe=core_oe; core_in=pad_in; sample='0;"]
+    safe=0
+    for i,(cell,name,kind,reset,*opts) in sorted(cells.items()):
+        kind=kind.upper()
+        if reset=="1":
+            safe|=1<<i
+        if kind in ("CONTROL","CONTROLR","INTERNAL"):
+            if kind!="INTERNAL": continue
+            lines.append(f"   sample[{i}]=latched[{i}];")
+            continue
+        j=pins.index(name.upper())
+        lines.append(f"   // pin {j} = {name}")
+        if kind in ("INPUT","OBSERVE_ONLY","BIDIR"):
+            lines.append(f"   sample[{i}]=pad_in[{j}];")
+            if kind=="INPUT":
+                lines.append(f"   if(extest) core_in[{j}]=latched[{i}];")
+        if kind in ("OUTPUT2","OUTPUT3","BIDIR"):
+            if kind!="BIDIR":
+                lines.append(f"   sample[{i}]=core_out[{j}];")
+            enable="1'b1"
+            if kind!="OUTPUT2":
+                ctl,disable_value=int(opts[0]),int(opts[1])
+                if cells[ctl][2].upper() not in ("CONTROL","CONTROLR") or disable_value not in (0,1):
+                    raise ValueError("Invalid control cell")
+                enable=f"(latched[{ctl}]!=1'b{disable_value})"
+                lines.append(f"   sample[{ctl}]=core_oe[{j}] ^ 1'b{disable_value};")
+            lines.append(f"   if(extest) begin pad_out[{j}]=latched[{i}]; pad_oe[{j}]={enable}; end")
+        elif kind not in ("INPUT","OBSERVE_ONLY"):
+            raise ValueError("Unsupported boundary function "+kind)
+    lines+=[" end"," always_ff @(posedge tck or negedge trst_n)",
+            "   if(!trst_n) sr<='0; else if(cap) sr<=sample;",
+            f"   else if(shift) sr<=(sr>>1) | ({count}'(tdi)<<{count-1});",
+            " always_ff @(negedge tck or negedge trst_n)",
+            f"   if(!trst_n) latched<={count}'h{safe:x}; else if(update) latched<=sr;",
+            "endmodule"]
+    return "\n".join(lines)
+
+
 def parse(text):
     s=re.sub(r'--[^\n]*','',text)
     entity=re.search(r'\bentity\s+(\w+)\s+is\b',s,re.I)
@@ -8,16 +78,18 @@ def parse(text):
         raise ValueError("BSDL entity missing")
     result={"entity":entity[1],"attributes":{}}
     attrs=result["attributes"]
+    constants={k.upper():v for k,v in re.findall(
+        r'constant\s+(\w+)\s*:[^;]+?:=\s*([^;]+);',s,re.I)}
     for key,value in re.findall(r'attribute\s+(\w+)\s+of\s+\w+\s*:\s*entity\s+is\s+([^;]+);',s,re.I):
-        pieces=re.findall(r'"([^"]*)"',value)
-        attrs[key.upper()]="".join(pieces) if pieces else value.strip()
+        attrs[key.upper()]=expand(value,constants)
     if "INSTRUCTION_LENGTH" not in attrs:
         raise ValueError("INSTRUCTION_LENGTH missing")
     result["ir_bits"]=int(attrs["INSTRUCTION_LENGTH"])
     result["opcodes"]={n.upper():[v.strip() for v in b.split(",")] for n,b in
         re.findall(r'(\w+)\s*\(([^)]+)\)',attrs.get("INSTRUCTION_OPCODE",""))}
     result["cells"]={n:[v.strip() for v in b.split(",")] for n,b in
-        re.findall(r'(\d+)\s*\(([^)]+)\)',attrs.get("BOUNDARY_REGISTER",""))}
+        re.findall(r'(\d+)\s*\(((?:[^()]|\([^()]*\))*)\)',attrs.get("BOUNDARY_REGISTER",""))}
     return result
 if __name__=="__main__":
-    print(json.dumps(parse(Path(sys.argv[1]).read_text(encoding="utf8")),indent=2))
+    parsed=parse(Path(sys.argv[1]).read_text(encoding="utf8"))
+    print(pad_bank(parsed) if "--sv" in sys.argv else json.dumps(parsed,indent=2))
