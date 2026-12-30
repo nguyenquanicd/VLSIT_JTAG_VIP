@@ -39,5 +39,18 @@
   "peer_features": "Variable-length boundary and custom data registers",
   "peer_constraints": "Instruction width is 2\u201364 bits. Prequeue capture contents before starting a scan when blocking replies are enabled.",
   "decoder": "TAP instruction and data scans",
-  "decoder_config": "Sample TCK fast enough to resolve both edges. Position zero corresponds to the first shifted bit."
+  "decoder_config": "Sample TCK fast enough to resolve both edges. Position zero corresponds to the first shifted bit.",
+  "stimulus_classes": [
+    "jtag_block_seq",
+    "jtag_ir_seq",
+    "jtag_dr_seq",
+    "jtag_raw_path_seq",
+    "jtag_pause_seq",
+    "jtag_error_seq"
+  ],
+  "observed_coverpoints": [
+    "instruction",
+    "bits"
+  ],
+  "injection": "UNKNOWN_TMS"
 }

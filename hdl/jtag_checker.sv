@@ -11,4 +11,6 @@ interface jtag_checker(
     $rose(tck) |-> !$isunknown({tms,tdi})) else $error(jtag_chk_pkg::CHECK_ID);
   c_jtag_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     $rose(tck));
-endinterface
+  c_jtag_fault_condition: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
+     ($rose(tck)));
+ endinterface
