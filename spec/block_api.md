@@ -24,7 +24,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TAP peer, TRST, chain discovery and BSDL attribute extraction. Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
-Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler. See [responder usage](responder.md).
+Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness. See [responder usage](responder.md).
 
 
 ## Extended profile
@@ -35,3 +35,8 @@ Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR fun
 ## BSDL-driven SystemVerilog boundary pad generation
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

@@ -22,7 +22,7 @@ IR and selected DR widths are 1–64. Request meta distinguishes IR from DR upda
 
 ## Limits
 
-Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler. See [extension API](extensions.md) for details. No qualification results.
+Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -39,3 +39,8 @@ Use standalone interface tasks only with the corresponding driver quiescent, res
 ## BSDL-driven SystemVerilog boundary pad generation
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

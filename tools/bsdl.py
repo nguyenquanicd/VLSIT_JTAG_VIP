@@ -18,7 +18,7 @@ def expand(value, constants, stack=()):
     return "".join(parts)
 
 
-def pad_bank(result):
+def pad_bank(result, unknown="0"):
     """Emit a boundary shift register with parallel pins ordered by first cell."""
     cells={int(k):v for k,v in result["cells"].items()}
     count=int(result["attributes"].get("BOUNDARY_LENGTH",len(cells)))
@@ -34,11 +34,22 @@ def pad_bank(result):
            f" logic [{count-1}:0] sr,latched,sample;",
            " assign tdo=sr[0];"," always_comb begin",
            "   pad_out=core_out; pad_oe=core_oe; core_in=pad_in; sample='0;"]
-    safe=0
+    if unknown not in ("0","1","x"):
+        raise ValueError("Unknown reset policy")
+    safe=[unknown]*count
+    controls={}
+    for i,fields in cells.items():
+        if fields[2].upper() in ("BIDIR","OUTPUT3"):
+            control,disable=int(fields[4]),int(fields[5])
+            if control in controls and controls[control]!=disable:
+                raise ValueError("Inconsistent shared disable polarity")
+            controls[control]=disable
     for i,(cell,name,kind,reset,*opts) in sorted(cells.items()):
         kind=kind.upper()
-        if reset=="1":
-            safe|=1<<i
+        if reset in ("0","1"):
+            safe[count-1-i]=reset
+        elif i in controls:
+            safe[count-1-i]=str(controls[i])
         if kind in ("CONTROL","CONTROLR","INTERNAL"):
             if kind!="INTERNAL": continue
             lines.append(f"   sample[{i}]=latched[{i}];")
@@ -47,7 +58,7 @@ def pad_bank(result):
         lines.append(f"   // pin {j} = {name}")
         if kind in ("INPUT","OBSERVE_ONLY","BIDIR"):
             lines.append(f"   sample[{i}]=pad_in[{j}];")
-            if kind=="INPUT":
+            if kind in ("INPUT","BIDIR"):
                 lines.append(f"   if(extest) core_in[{j}]=latched[{i}];")
         if kind in ("OUTPUT2","OUTPUT3","BIDIR"):
             if kind!="BIDIR":
@@ -59,14 +70,18 @@ def pad_bank(result):
                     raise ValueError("Invalid control cell")
                 enable=f"(latched[{ctl}]!=1'b{disable_value})"
                 lines.append(f"   sample[{ctl}]=core_oe[{j}] ^ 1'b{disable_value};")
-            lines.append(f"   if(extest) begin pad_out[{j}]=latched[{i}]; pad_oe[{j}]={enable}; end")
+            value=f"latched[{i}]"
+            if kind!="OUTPUT2" and len(opts)>2 and opts[2].upper() in ("0","1"):
+                value=f"({enable}?latched[{i}]:1'b{opts[2]})"
+                enable="1'b1"
+            lines.append(f"   if(extest) begin pad_out[{j}]={value}; pad_oe[{j}]={enable}; end")
         elif kind not in ("INPUT","OBSERVE_ONLY"):
             raise ValueError("Unsupported boundary function "+kind)
     lines+=[" end"," always_ff @(posedge tck or negedge trst_n)",
             "   if(!trst_n) sr<='0; else if(cap) sr<=sample;",
             f"   else if(shift) sr<=(sr>>1) | ({count}'(tdi)<<{count-1});",
             " always_ff @(negedge tck or negedge trst_n)",
-            f"   if(!trst_n) latched<={count}'h{safe:x}; else if(update) latched<=sr;",
+            f"   if(!trst_n) latched<={count}'b{''.join(safe)}; else if(update) latched<=sr;",
             "endmodule"]
     return "\n".join(lines)
 
@@ -92,4 +107,4 @@ def parse(text):
     return result
 if __name__=="__main__":
     parsed=parse(Path(sys.argv[1]).read_text(encoding="utf8"))
-    print(pad_bank(parsed) if "--sv" in sys.argv else json.dumps(parsed,indent=2))
+    print(pad_bank(parsed,"x" if "--preserve-x" in sys.argv else "0") if "--sv" in sys.argv else json.dumps(parsed,indent=2))

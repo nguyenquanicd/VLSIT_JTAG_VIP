@@ -8,7 +8,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from bsdl import parse
+from bsdl import parse, pad_bank
 
 def extract(source, work, packages, generics):
     text = source.read_text(encoding="utf8")
@@ -58,5 +58,8 @@ if __name__ == "__main__":
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--package", action="append", default=[], type=Path)
     parser.add_argument("--generic", action="append", default=[])
+    parser.add_argument("--sv", action="store_true")
+    parser.add_argument("--preserve-x", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(extract(args.source, args.work.resolve(), args.package, args.generic), indent=2))
+    entity=extract(args.source, args.work.resolve(), args.package, args.generic)
+    print(pad_bank(entity,"x" if args.preserve_x else "0") if args.sv else json.dumps(entity,indent=2))

@@ -26,7 +26,7 @@ The preview configuration documents the source interface. It has not been approv
 
 Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
-**Current limits** — Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler.
+**Current limits** — Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
 
 
 ## Extended profile
@@ -37,3 +37,8 @@ Call reset_pin or discover_chain, then parse_chain on the responder. Run python 
 ## BSDL-driven SystemVerilog boundary pad generation
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

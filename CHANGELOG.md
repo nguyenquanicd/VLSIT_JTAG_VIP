@@ -20,3 +20,8 @@ VHDL-backed attribute evaluation and boundary cell pad bank. See [integration no
 ## BSDL-driven SystemVerilog boundary pad generation
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

@@ -6,7 +6,7 @@ Run python tools/bsdl.py device.bsdl --sv to emit bsdl_pad_bank to stdout. Index
 
 ## Integration
 
-Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler.
+Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
 
 Use sim/jtag_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -19,3 +19,8 @@ See [earlier extensions](extensions.md), [responder](responder.md) and [transfer
 ## Status
 
 Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

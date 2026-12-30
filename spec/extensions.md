@@ -6,7 +6,7 @@ Use tools/bsdl.py for literals or tools/bsdl_ghdl.py device.bsd --work /external
 
 ## Integration limits
 
-Common CONTROL, CONTROLR, INTERNAL, INPUT, OBSERVE_ONLY, OUTPUT2/3 and BIDIR functions. X reset defaults to zero. Full VHDL elaboration requires an external compiler.
+Use GHDL with matching packages for computed VHDL attributes. Wire external weak pulls and analog pads in the board harness.
 
 Use the updated sim/jtag_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -26,3 +26,8 @@ Design reference — IEEE 1149.1 and BSDL integration. Development source only. 
 ## BSDL-driven SystemVerilog boundary pad generation
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Elaborated BSDL to boundary logic with reset and disable policy
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
