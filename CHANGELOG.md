@@ -57,3 +57,10 @@ See [multi-step UVM operations](spec/services.md) for command fields and an exam
 Each scan counts pause_entries, pause_clocks and resume_count across IR or DR pause loops. A pause ending in Update contributes no resume. Coverage distinguishes repeated interruptions and resumption by scan type.
 
 Runtime qualification remains deferred.
+
+
+## Instruction-specific capture
+
+Key by the active opcode for a custom DR capture. BYPASS and IDCODE keep their built-in behavior. Custom IR capture continues to consume the ordinary queue.
+
+See [response policy and reset behavior](spec/responder.md).

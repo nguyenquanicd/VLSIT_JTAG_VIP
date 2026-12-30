@@ -16,7 +16,7 @@ Declare peer as jtag_vip_pkg::jtag_responder. The enclosing test owns phase obje
 
 ## Response policy
 
-Use jtag_responder_pkg::packet for exchanges. The fields data, mask and side are 32-bit queues. Transfer ownership after posting. The default next_reply policy consumes a preloaded bus.replies entry or returns an empty zero-delay packet. Set blocking_reply only when a policy is ready to supply packets before their deadline. Missing data reads as zero. A reset cancels the in-flight task. Queue contents persist across reset so the testbench must remove stale policy entries before deassertion.
+Use jtag_responder_pkg::packet for exchanges. The fields data, mask and side are 32-bit queues. Transfer ownership after posting. The default next_reply policy consumes a preloaded bus.replies entry or returns an empty zero-delay packet. Set blocking_reply only when a policy is ready to supply packets before their deadline. Missing data reads as zero. A reset cancels the in-flight task. Legacy queue contents persist by default. Set flush_on_reset to discard stale policy entries.
 
 IR and selected DR widths are 1–64. Request meta distinguishes IR from DR updates. parse_chain consumes a reset DR scan in wire order. Zero identifies a bypass cell.
 
@@ -54,3 +54,14 @@ See the [combined mode API](combinations.md). Runtime qualification is deferred.
 ## Variable-length boundary and custom data registers
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+
+## Instruction-specific capture
+
+Key by the active opcode for a custom DR capture. BYPASS and IDCODE keep their built-in behavior. Custom IR capture continues to consume the ordinary queue.
+
+Call peer.post_key(key,response) or bus.post_key(key,response) before the selection point. Each key has its own FIFO. The call stores a packet copy. One matching selection consumes one entry. A keyed response does not create a reactive handshake. Configure blocking_reply only if the normal fallback packet can be provided in time.
+
+### Reset and ownership
+
+Each observation is a packet snapshot with a monotonically increasing ticket and the current reset epoch. The UVM post method copies its argument. Configure flush_on_reset before service to discard pending requests and queued responses at an asserted reset during service. This includes any keyed policies, AXI read replies, UART mirror or USB endpoint queues present in this interface. Configuration tables and mapped storage remain separate. The default retains queued traffic. Direct users can call discard_queued while service is quiescent. Runtime qualification remains deferred.

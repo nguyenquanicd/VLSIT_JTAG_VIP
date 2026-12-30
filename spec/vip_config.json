@@ -58,5 +58,7 @@
     "jtag_reset_pin_seq",
     "jtag_chain_seq"
   ],
-  "monitor_extension": "Pause and resume tracking"
+  "monitor_extension": "Pause and resume tracking",
+  "responder_api": "post_key",
+  "responder_policy": "Instruction-specific capture"
 }

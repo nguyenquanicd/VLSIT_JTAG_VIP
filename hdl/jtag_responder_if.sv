@@ -2,6 +2,9 @@
 package jtag_responder_pkg;
   timeunit 1ns; timeprecision 1ps;
   class packet;
+    longint unsigned ticket;
+    int unsigned epoch;
+    bit needs_reply;
     bit [63:0] address;
     bit [31:0] id,meta,code;
     bit write;
@@ -29,6 +32,21 @@ interface jtag_responder_if  (
   mailbox #(packet) replies=new();
   bit blocking_reply=0;
   bit running=0;
+  typedef bit [63:0] policy_key_t;
+  packet by_key[policy_key_t][$];
+  function automatic void post_key(input policy_key_t k,input packet response);
+    packet snapshot;
+    if(response==null) $fatal(1,"Null response policy");
+    snapshot=new response;
+    by_key[k].push_back(snapshot);
+  endfunction
+  function automatic bit take_key(input policy_key_t k,output packet response);
+    if(!by_key.exists(k)) return 0;
+    response=by_key[k].pop_front();
+    if(!by_key[k].size()) by_key.delete(k);
+    return 1;
+  endfunction
+  bit flush_on_reset=0;
   int unsigned reset_epoch=0;
   task automatic next_reply(output packet p);
     if(blocking_reply) replies.get(p);
@@ -81,7 +99,7 @@ interface jtag_responder_if  (
         if(bypass) scan[0]=0;
         else if(opcode==idcode_op) foreach(scan[j]) scan[j]=idcode[j];
         else begin
-          next_reply(r);
+          if(!take_key(opcode,r)) next_reply(r);
           foreach(scan[j]) scan[j]=r.word(j/32)>>(j%32);
         end
       end
@@ -105,7 +123,7 @@ interface jtag_responder_if  (
         for(int j=0;j<width;j++) q.data[j/32][j%32]=scan[(head+j)%width];
         sh={q.word(1),q.word(0)};
         if(state==15) opcode=sh;
-        requests.put(q);
+        notify_request(q);
       end
     end
   endtask
@@ -122,6 +140,25 @@ interface jtag_responder_if  (
       disable fork;
       idle();
       reset_epoch++;
+      if(flush_on_reset) discard_queued();
     end
   endtask
+
+  longint unsigned last_ticket=0;
+  task automatic notify_request(input packet q,input bit reactive=0);
+    packet snapshot;
+    last_ticket++;
+    q.ticket=last_ticket; q.epoch=reset_epoch;
+    q.needs_reply=reactive;
+    snapshot=new q;
+
+    requests.put(snapshot);
+  endtask
+  function automatic void discard_queued();
+    packet old;
+    by_key.delete();
+    while(requests.try_get(old)) begin end
+    while(replies.try_get(old)) begin end
+
+  endfunction
 endinterface
