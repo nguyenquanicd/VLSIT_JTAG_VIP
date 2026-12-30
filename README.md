@@ -67,3 +67,8 @@ See [sequence classes and monitor coverage](spec/stimulus.md). Runtime qualifica
 ## Sequenced operations
 
 See [multi-step UVM operations](spec/services.md) for command fields and an example.
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](spec/tap_chain.md).

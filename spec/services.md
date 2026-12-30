@@ -25,3 +25,8 @@ Each service uses the existing active driver's hooks and watchdog. Configure all
 
 
 Runtime qualification remains deferred.
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).

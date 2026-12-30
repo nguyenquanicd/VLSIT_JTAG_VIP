@@ -39,3 +39,8 @@ Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is 
 ## Pause and resume tracking
 
 Each scan counts pause_entries, pause_clocks and resume_count across IR or DR pause loops. A pause ending in Update contributes no resume. Coverage distinguishes repeated interruptions and resumption by scan type.
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).

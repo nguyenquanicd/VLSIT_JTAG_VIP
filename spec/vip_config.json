@@ -37,7 +37,7 @@
   "advanced_modes": "Elaborated BSDL to boundary logic with reset and disable policy",
   "combinations": "BSDL pad generation with resolved board pulls",
   "peer_features": "Variable-length boundary and custom data registers",
-  "peer_constraints": "Instruction width is 2\u201364 bits. Prequeue capture contents before starting a scan when blocking replies are enabled.",
+  "peer_constraints": "Use IR widths of at least two bits. Each combined scan must fit signed 32-bit queue indices. Prequeue capture contents before starting a scan when blocking replies are enabled.",
   "decoder": "TAP instruction and data scans",
   "decoder_config": "Sample TCK fast enough to resolve both edges. Position zero corresponds to the first shifted bit.",
   "stimulus_classes": [
@@ -56,7 +56,8 @@
   "service_sequences": [
     "jtag_discover_chain_seq",
     "jtag_reset_pin_seq",
-    "jtag_chain_seq"
+    "jtag_chain_seq",
+    "jtag_scan_chain_seq"
   ],
   "monitor_extension": "Pause and resume tracking",
   "responder_api": "post_key",

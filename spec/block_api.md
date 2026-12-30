@@ -50,3 +50,8 @@ See the [combined mode API](combinations.md). Runtime qualification is deferred.
 ## Variable-length boundary and custom data registers
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).

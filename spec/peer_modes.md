@@ -2,11 +2,11 @@
 
 ## Usage
 
-Set register_width[opcode] to override dr_bits. The TAP shifts a dynamic ring, so boundary data is no longer limited to 64 bits. Reply data is low-first in 32-bit chunks. BYPASS and IDCODE capture locally. Enable custom_capture for an IR capture pattern with the mandatory low bits. Falling-edge updates publish the full instruction in address, the scan length in count and the register value in data.
+Set register_width[opcode] to override dr_bits. The TAP shifts a dynamic ring, so boundary data is no longer limited to 64 bits. Reply data is low-first in 32-bit chunks. BYPASS and IDCODE capture locally. Enable custom_capture for an IR capture pattern with the mandatory low bits. Falling-edge updates publish the prior instruction in side and its low 64 bits in address, the scan length in count and the register value in data.
 
 ## Integration
 
-Instruction width is 2–64 bits. Prequeue capture contents before starting a scan when blocking replies are enabled.
+Use IR widths of at least two bits. Each combined scan must fit signed 32-bit queue indices. Prequeue capture contents before starting a scan when blocking replies are enabled.
 
 Use sim/jtag_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -19,3 +19,8 @@ See [combined transfers](combinations.md), [advanced modes](modes.md), [profile 
 ## Status
 
 Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).

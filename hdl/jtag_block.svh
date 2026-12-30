@@ -44,3 +44,60 @@ endtask
 task automatic reset_pin(input int unsigned cycles=2);
   tick(); trst_n=0; tap_ready=0; repeat(cycles) tick(); trst_n=1; tick();
 endtask
+
+
+// TAP zero is nearest TDO. Input and output queues omit bypassed TAPs.
+task automatic scan_chain(input int unsigned ir_widths[$],dr_widths[$],
+    input bit instructions[$],payload[$],input int unsigned pause_cycles,idle_cycles,
+    input bit force_reset,output logic ir_capture[$],dr_capture[$],output int unsigned status);
+  longint unsigned ir_total,dr_total,ir_active,dr_active;
+  int pos,src;
+  logic [31:0] bits_in[$],bits_out[$],empty[$];
+  status=1; ir_capture.delete(); dr_capture.delete();
+  if(!ir_widths.size() || ir_widths.size()!=dr_widths.size()) return;
+  ir_total=0; dr_total=0; ir_active=0; dr_active=0;
+  foreach(ir_widths[i]) begin
+    if(ir_widths[i]<2) return;
+    ir_total+=ir_widths[i]; dr_total+=dr_widths[i]?dr_widths[i]:1;
+    if(dr_widths[i]) begin ir_active+=ir_widths[i]; dr_active+=dr_widths[i]; end
+  end
+  if(ir_total>32'h7fffffff || dr_total>32'h7fffffff ||
+     ir_active!=instructions.size() || dr_active!=payload.size()) return;
+  pos=0; src=0;
+  foreach(ir_widths[i]) begin
+    bit all_ones;
+    all_ones=1;
+    for(int j=0;j<ir_widths[i];j++) begin
+      bit v;
+      v=1;
+      if(dr_widths[i]) begin v=instructions[src]; src++; end
+      if(pos%32==0) bits_in.push_back(0);
+      bits_in[pos/32][pos%32]=v; pos++; all_ones&=v;
+    end
+    if(all_ones && dr_widths[i]>1) return;
+  end
+  transfer_block(1,pos,0,pause_cycles,idle_cycles,force_reset,bits_in,empty,bits_out,status);
+  if(status) return;
+  pos=0;
+  foreach(ir_widths[i]) begin
+    if(dr_widths[i]) for(int j=0;j<ir_widths[i];j++)
+      ir_capture.push_back(bits_out[(pos+j)/32][(pos+j)%32]);
+    pos+=ir_widths[i];
+  end
+  bits_in.delete(); pos=0; src=0;
+  foreach(dr_widths[i]) begin
+    for(int j=0;j<(dr_widths[i]?dr_widths[i]:1);j++) begin
+      if(pos%32==0) bits_in.push_back(0);
+      if(dr_widths[i]) begin bits_in[pos/32][pos%32]=payload[src]; src++; end
+      pos++;
+    end
+  end
+  transfer_block(0,pos,0,pause_cycles,idle_cycles,0,bits_in,empty,bits_out,status);
+  if(status) return;
+  pos=0;
+  foreach(dr_widths[i]) begin
+    for(int j=0;j<dr_widths[i];j++)
+      dr_capture.push_back(bits_out[(pos+j)/32][(pos+j)%32]);
+    pos+=dr_widths[i]?dr_widths[i]:1;
+  end
+endtask

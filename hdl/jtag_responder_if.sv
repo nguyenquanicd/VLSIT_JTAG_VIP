@@ -73,8 +73,73 @@ interface jtag_responder_if  (
     end
   endtask
 
+  // IR words are stored least significant first. Keep the 64-bit fields
+  // as a compatibility view for previously configured policies.
+  typedef logic [31:0] ir_words_t[$];
+  ir_words_t current_ir,idcode_ir;
+  bit has_idcode=1,selected_idcode,selected_bypass;
+  string active_key;
+  int unsigned widths_by_ir[string];
+  packet replies_by_ir[string][$];
+
+  function automatic string ir_key(input ir_words_t words);
+    string key;
+    key=$sformatf("%0d",ir_bits);
+    foreach(words[i]) key={key,$sformatf("_%08h",words[i])};
+    return key;
+  endfunction
+  function automatic ir_words_t all_ones_ir();
+    ir_words_t result;
+    repeat((ir_bits-1)/32+1) result.push_back('1);
+    if(ir_bits%32) result[$]>>=32-ir_bits%32;
+    return result;
+  endfunction
+  function automatic bit valid_ir(input ir_words_t words);
+    if(ir_bits<2 || words.size()!=(ir_bits-1)/32+1) return 0;
+    foreach(words[i]) if($isunknown(words[i])) return 0;
+    if(ir_bits%32 && (words[$]>>(ir_bits%32))) return 0;
+    return 1;
+  endfunction
+  function automatic ir_words_t reset_ir();
+    ir_words_t words;
+    if(!has_idcode) return all_ones_ir();
+    if(idcode_ir.size()) begin
+      if(!valid_ir(idcode_ir)) $fatal(1,"Invalid IDCODE instruction");
+      return idcode_ir;
+    end
+    repeat((ir_bits-1)/32+1) words.push_back(0);
+    words[0]=idcode_op[31:0];
+    if(ir_bits>32) words[1]=idcode_op[63:32];
+    if(!valid_ir(words) || (ir_bits<64 && (idcode_op>>ir_bits)!=0))
+      $fatal(1,"IDCODE opcode does not fit IR");
+    return words;
+  endfunction
+  function automatic void select_ir(input ir_words_t words);
+    current_ir=words;
+    active_key=ir_key(words);
+    selected_bypass=words===all_ones_ir();
+    selected_idcode=has_idcode && !selected_bypass && words===reset_ir();
+    opcode=words[0];
+    if(ir_bits>32) opcode[63:32]=words[1];
+  endfunction
+  function automatic bit define_dr(input ir_words_t words,input int unsigned n);
+    if(!valid_ir(words) || !n || n>32'h7fffffff ||
+       words===all_ones_ir() || (has_idcode && words===reset_ir())) return 0;
+    widths_by_ir[ir_key(words)]=n;
+    return 1;
+  endfunction
+  function automatic bit post_ir(input ir_words_t words,input packet response);
+    packet snapshot;
+    if(response==null || !valid_ir(words) || words===all_ones_ir() ||
+       (has_idcode && words===reset_ir())) return 0;
+    snapshot=new response;
+    replies_by_ir[ir_key(words)].push_back(snapshot);
+    return 1;
+  endfunction
   task automatic idle();
-    tdo=0; tdo_oe=0; state=0; opcode=idcode_op;
+    tdo=0; tdo_oe=0; state=0;
+    if(ir_bits<2) $fatal(1,"JTAG IR width");
+    select_ir(reset_ir());
   endtask
 
   int unsigned register_width[bit[63:0]];
@@ -86,20 +151,25 @@ interface jtag_responder_if  (
     packet q,r;
     @(posedge tck or negedge trst_n);
     if(!trst_n) begin idle(); return; end
-    if(ir_bits<2 || ir_bits>64) $fatal(1,"JTAG IR width");
+    if(ir_bits<2) $fatal(1,"JTAG IR width");
     case(state)
-      0: opcode=idcode_op;
+      0: select_ir(reset_ir());
       3: begin
-        bit bypass;
-        bypass=opcode==(64'hffffffffffffffff>>(64-ir_bits));
-        width=bypass?1:opcode==idcode_op?32:
-          register_width.exists(opcode)?register_width[opcode]:dr_bits;
+        if(selected_bypass) width=1;
+        else if(selected_idcode) width=32;
+        else if(widths_by_ir.exists(active_key)) width=widths_by_ir[active_key];
+        else if(ir_bits<=64 && register_width.exists(opcode)) width=register_width[opcode];
+        else width=dr_bits;
         if(width<=0) $fatal(1,"JTAG DR width");
         scan=new[width]; head=0;
-        if(bypass) scan[0]=0;
-        else if(opcode==idcode_op) foreach(scan[j]) scan[j]=idcode[j];
+        if(selected_bypass) scan[0]=0;
+        else if(selected_idcode) foreach(scan[j]) scan[j]=idcode[j];
         else begin
-          if(!take_key(opcode,r)) next_reply(r);
+          if(replies_by_ir.exists(active_key)) begin
+            r=replies_by_ir[active_key].pop_front();
+            if(!replies_by_ir[active_key].size()) replies_by_ir.delete(active_key);
+          end else if(ir_bits>64) next_reply(r);
+          else if(!take_key(opcode,r)) next_reply(r);
           foreach(scan[j]) scan[j]=r.word(j/32)>>(j%32);
         end
       end
@@ -119,10 +189,11 @@ interface jtag_responder_if  (
       tdo=tdo_oe?scan[head]:0;
       if(state==8 || state==15) begin
         q=new(); q.meta=state==15; q.id=opcode; q.address=opcode; q.count=width;
-        repeat((width+31)/32) q.data.push_back(0);
-        for(int j=0;j<width;j++) q.data[j/32][j%32]=scan[(head+j)%width];
+        repeat((width-1)/32+1) q.data.push_back(0);
+        for(int j=0;j<width;j++) q.data[j/32][j%32]=scan[(64'(head)+j)%width];
         sh={q.word(1),q.word(0)};
-        if(state==15) opcode=sh;
+        q.side=current_ir;
+        if(state==15) select_ir(q.data);
         notify_request(q);
       end
     end
@@ -156,7 +227,7 @@ interface jtag_responder_if  (
   endtask
   function automatic void discard_queued();
     packet old;
-    by_key.delete();
+    by_key.delete(); replies_by_ir.delete();
     while(requests.try_get(old)) begin end
     while(replies.try_get(old)) begin end
 

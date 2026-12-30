@@ -64,3 +64,8 @@ Runtime qualification remains deferred.
 Key by the active opcode for a custom DR capture. BYPASS and IDCODE keep their built-in behavior. Custom IR capture continues to consume the ordinary queue.
 
 See [response policy and reset behavior](spec/responder.md).
+
+
+## Mixed TAP chains
+
+See [full-width instructions, BSDL input and per-TAP capture](spec/tap_chain.md).

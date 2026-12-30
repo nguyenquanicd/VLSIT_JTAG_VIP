@@ -10,6 +10,26 @@ class jtag_transfer extends uvm_sequence_item;
   logic [31:0] shifted_out[$];
   int unsigned pause_entries,pause_clocks,resume_count;
   string reason;
+  // Extract either direction of a physical scan using actual path lengths.
+  function bit tap_slice(input int unsigned widths[$],input int unsigned tap_index,
+                         input bit from_tdo,output logic value[$]);
+    longint unsigned total,offset;
+    value.delete(); total=0; offset=0;
+    if(tap_index>=widths.size() || aborted_by_reset || malformed) return 0;
+    foreach(widths[i]) begin
+      if(!widths[i] || (instruction && widths[i]<2)) return 0;
+      if(i==tap_index) offset=total;
+      total+=widths[i];
+    end
+    if(total!=bits || !bits || words.size()!=(bits-1)/32+1 ||
+       shifted_out.size()!=words.size()) return 0;
+    for(int i=0;i<widths[tap_index];i++) begin
+      if(from_tdo) value.push_back(shifted_out[offset/32][offset%32]);
+      else value.push_back(words[offset/32][offset%32]);
+      offset++;
+    end
+    return 1;
+  endfunction
   `uvm_object_utils(jtag_transfer)
   virtual function void do_copy(uvm_object rhs);
     jtag_transfer source;
