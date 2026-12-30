@@ -1,4 +1,4 @@
-module jtag_checker(
+interface jtag_checker(
   input logic clk,
   input logic rst_n,
   input logic tck,
@@ -11,4 +11,4 @@ module jtag_checker(
     $rose(tck) |-> !$isunknown({tms,tdi})) else $error(jtag_chk_pkg::CHECK_ID);
   c_jtag_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     $rose(tck));
-endmodule
+endinterface
