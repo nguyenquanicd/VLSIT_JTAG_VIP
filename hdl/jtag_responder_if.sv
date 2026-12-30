@@ -81,6 +81,14 @@ interface jtag_responder_if  (
   string active_key;
   int unsigned widths_by_ir[string];
   packet replies_by_ir[string][$];
+  packet reset_values[string],registers[string];
+  function automatic void restore_registers();
+    foreach(reset_values[key]) begin
+      packet value;
+      value=new reset_values[key];
+      registers[key]=value;
+    end
+  endfunction
 
   function automatic string ir_key(input ir_words_t words);
     string key;
@@ -125,7 +133,22 @@ interface jtag_responder_if  (
   function automatic bit define_dr(input ir_words_t words,input int unsigned n);
     if(!valid_ir(words) || !n || n>32'h7fffffff ||
        words===all_ones_ir() || (has_idcode && words===reset_ir())) return 0;
+    if(registers.exists(ir_key(words)) && registers[ir_key(words)].count!=n) return 0;
     widths_by_ir[ir_key(words)]=n;
+    return 1;
+  endfunction
+  function automatic bit define_register(input ir_words_t words,input int unsigned n,
+      input ir_words_t seed,writable);
+    packet value,copy;
+    string key;
+    if(!n || n>32'h7fffffff || seed.size()!=(n-1)/32+1 ||
+       (writable.size() && writable.size()!=seed.size())) return 0;
+    foreach(writable[i]) if($isunknown(writable[i])) return 0;
+    if(!define_dr(words,n)) return 0;
+    key=ir_key(words);
+    value=new(); value.count=n; value.data=seed; value.mask=writable;
+    if(n%32) value.data[$]&=32'hffffffff>>(32-n%32);
+    reset_values[key]=value; copy=new value; registers[key]=copy;
     return 1;
   endfunction
   function automatic bit post_ir(input ir_words_t words,input packet response);
@@ -139,7 +162,7 @@ interface jtag_responder_if  (
   task automatic idle();
     tdo=0; tdo_oe=0; state=0;
     if(ir_bits<2) $fatal(1,"JTAG IR width");
-    select_ir(reset_ir());
+    restore_registers(); select_ir(reset_ir());
   endtask
 
   int unsigned register_width[bit[63:0]];
@@ -153,7 +176,7 @@ interface jtag_responder_if  (
     if(!trst_n) begin idle(); return; end
     if(ir_bits<2) $fatal(1,"JTAG IR width");
     case(state)
-      0: select_ir(reset_ir());
+      0: begin restore_registers(); select_ir(reset_ir()); end
       3: begin
         if(selected_bypass) width=1;
         else if(selected_idcode) width=32;
@@ -168,7 +191,8 @@ interface jtag_responder_if  (
           if(replies_by_ir.exists(active_key)) begin
             r=replies_by_ir[active_key].pop_front();
             if(!replies_by_ir[active_key].size()) replies_by_ir.delete(active_key);
-          end else if(ir_bits>64) next_reply(r);
+          end else if(registers.exists(active_key)) r=registers[active_key];
+          else if(ir_bits>64) next_reply(r);
           else if(!take_key(opcode,r)) next_reply(r);
           foreach(scan[j]) scan[j]=r.word(j/32)>>(j%32);
         end
@@ -194,6 +218,17 @@ interface jtag_responder_if  (
         sh={q.word(1),q.word(0)};
         q.side=current_ir;
         if(state==15) select_ir(q.data);
+        else if(registers.exists(active_key)) begin
+          packet value;
+          value=registers[active_key];
+          foreach(q.data[i]) begin
+            logic [31:0] mask;
+            mask=value.strobe(i);
+            if(i==q.data.size()-1 && width%32) mask&=32'hffffffff>>(32-width%32);
+            value.data[i]=(value.data[i]&~mask)|(q.data[i]&mask);
+            q.mask.push_back(mask);
+          end
+        end
         notify_request(q);
       end
     end

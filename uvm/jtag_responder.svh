@@ -21,6 +21,10 @@ class jtag_responder extends uvm_component;
   function void post_key(input bit [63:0] k,input jtag_responder_pkg::packet response);
     vif.post_key(k,response);
   endfunction
+  function bit define_register(input logic [31:0] words[$],input int unsigned n,
+                               input logic [31:0] seed[$],writable[$]);
+    return vif.define_register(words,n,seed,writable);
+  endfunction
   task run_phase(uvm_phase phase);
     jtag_responder_pkg::packet p;
     fork

@@ -9,6 +9,7 @@ class jtag_transfer extends uvm_sequence_item;
   int unsigned bits;
   logic [31:0] shifted_out[$];
   int unsigned pause_entries,pause_clocks,resume_count;
+  int unsigned pause_offsets[$],pause_lengths[$];
   string reason;
   // Extract either direction of a physical scan using actual path lengths.
   function bit tap_slice(input int unsigned widths[$],input int unsigned tap_index,
@@ -47,6 +48,7 @@ class jtag_transfer extends uvm_sequence_item;
     instruction=source.instruction;
     bits=source.bits;
     shifted_out=source.shifted_out;
+    pause_offsets=source.pause_offsets; pause_lengths=source.pause_lengths;
     pause_entries=source.pause_entries;
     pause_clocks=source.pause_clocks;
     resume_count=source.resume_count;
@@ -55,6 +57,7 @@ class jtag_transfer extends uvm_sequence_item;
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     jtag_transfer other;
     if(!$cast(other,rhs) || other==null) return 0;
+    if(pause_offsets!=other.pause_offsets || pause_lengths!=other.pause_lengths) return 0;
     if(pause_entries!=other.pause_entries) return 0;
     if(pause_clocks!=other.pause_clocks) return 0;
     if(resume_count!=other.resume_count) return 0;
@@ -76,7 +79,8 @@ class jtag_transfer extends uvm_sequence_item;
     text={text,$sformatf(" bits=%0h",bits)};
     foreach(shifted_out[i]) text={text,$sformatf(" shifted_out[%0d]=%0h",i,shifted_out[i])};
     text={text," ",reason};
-    text={text,$sformatf(" pause_entries=%0d",pause_entries)};
+    text={text,$sformatf(" pause_entries=%0d offsets=%p holds=%p",
+                         pause_entries,pause_offsets,pause_lengths)};
     text={text,$sformatf(" pause_clocks=%0d",pause_clocks)};
     text={text,$sformatf(" resume_count=%0d",resume_count)};
     return text;
@@ -93,6 +97,10 @@ class jtag_transfer extends uvm_sequence_item;
     recorder.record_field("bits",bits,$bits(bits),UVM_HEX);
     foreach(shifted_out[i]) recorder.record_field($sformatf("shifted_out[%0d]",i),shifted_out[i],$bits(shifted_out[i]),UVM_HEX);
     recorder.record_field("pause_entries",pause_entries,32,UVM_DEC);
+    foreach(pause_offsets[i]) begin
+      recorder.record_field($sformatf("pause_offsets[%0d]",i),pause_offsets[i],32,UVM_DEC);
+      recorder.record_field($sformatf("pause_lengths[%0d]",i),pause_lengths[i],32,UVM_DEC);
+    end
     recorder.record_field("pause_clocks",pause_clocks,32,UVM_DEC);
     recorder.record_field("resume_count",resume_count,32,UVM_DEC);
     recorder.record_string("reason",reason);
@@ -205,8 +213,14 @@ class jtag_monitor extends uvm_monitor;
       scan=begin_transfer("scan"); scan.instruction=tap==10;
     end
     if(scan!=null) begin
-      if((tap inside {5,12}) && !p.tms) scan.pause_entries++;
-      if(tap inside {6,13}) scan.pause_clocks++;
+      if((tap inside {5,12}) && !p.tms) begin
+        scan.pause_entries++;
+        scan.pause_offsets.push_back(scan.bits); scan.pause_lengths.push_back(0);
+      end
+      if(tap inside {6,13}) begin
+        scan.pause_clocks++;
+        if(scan.pause_lengths.size()) scan.pause_lengths[$]++;
+      end
       if((tap inside {7,14}) && !p.tms) scan.resume_count++;
     end
     if((tap inside {4,11}) && scan!=null) begin

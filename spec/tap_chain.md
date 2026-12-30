@@ -51,3 +51,7 @@ Run python tools/bsdl_chain.py board.json to emit the four input queues. Add --s
 ~~~
 
 The manifest uses MSB-first binary strings. Set opcode when a declaration has wildcards or multiple patterns. Supply data for all selected registers except IDCODE, which defaults to zeros. EXTEST, SAMPLE, PRELOAD and SAMPLE_PRELOAD derive DR size from BOUNDARY_LENGTH. Other named registers require dr_bits. The tool uses the repository's common BSDL attribute parser. Resolve package-dependent descriptions before use. Runtime qualification remains pending.
+
+## Paused and repeated scans
+
+See [segmented scans and retained DR values](segmented.md).

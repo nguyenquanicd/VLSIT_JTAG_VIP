@@ -30,3 +30,7 @@ Runtime qualification remains deferred.
 ## Mixed TAP chains
 
 See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).
+
+## Paused and repeated scans
+
+See [segmented scans and retained DR values](segmented.md).

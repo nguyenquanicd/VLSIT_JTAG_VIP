@@ -171,3 +171,88 @@ class jtag_scan_chain_cmd extends jtag_service_item;
   endtask
 endclass
 typedef jtag_service_seq #(jtag_scan_chain_cmd) jtag_scan_chain_seq;
+
+class jtag_chain_program_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_chain_program_cmd)
+  int unsigned p_ir_widths[$]; // input
+  int unsigned p_dr_widths[$]; // input
+  bit p_instructions[$]; // input
+  bit p_payload[$]; // input
+  int unsigned p_scans; // input
+  bit p_keep_ir; // input
+  int unsigned p_ir_stops[$]; // input
+  int unsigned p_ir_holds[$]; // input
+  int unsigned p_dr_stops[$]; // input
+  int unsigned p_dr_holds[$]; // input
+  int unsigned p_final_pause; // input
+  int unsigned p_idle_cycles; // input
+  bit p_force_reset; // input
+  logic p_ir_capture[$]; // output
+  logic p_dr_capture[$]; // output
+  int unsigned p_status; // output
+  function new(string name="jtag_chain_program_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_chain_program_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_ir_widths=src.p_ir_widths;
+    p_dr_widths=src.p_dr_widths;
+    p_instructions=src.p_instructions;
+    p_payload=src.p_payload;
+    p_scans=src.p_scans;
+    p_keep_ir=src.p_keep_ir;
+    p_ir_stops=src.p_ir_stops;
+    p_ir_holds=src.p_ir_holds;
+    p_dr_stops=src.p_dr_stops;
+    p_dr_holds=src.p_dr_holds;
+    p_final_pause=src.p_final_pause;
+    p_idle_cycles=src.p_idle_cycles;
+    p_force_reset=src.p_force_reset;
+    p_ir_capture=src.p_ir_capture;
+    p_dr_capture=src.p_dr_capture;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_chain_program_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_ir_widths!==other.p_ir_widths) return 0;
+    if(p_dr_widths!==other.p_dr_widths) return 0;
+    if(p_instructions!==other.p_instructions) return 0;
+    if(p_payload!==other.p_payload) return 0;
+    if(p_scans!==other.p_scans) return 0;
+    if(p_keep_ir!==other.p_keep_ir) return 0;
+    if(p_ir_stops!==other.p_ir_stops) return 0;
+    if(p_ir_holds!==other.p_ir_holds) return 0;
+    if(p_dr_stops!==other.p_dr_stops) return 0;
+    if(p_dr_holds!==other.p_dr_holds) return 0;
+    if(p_final_pause!==other.p_final_pause) return 0;
+    if(p_idle_cycles!==other.p_idle_cycles) return 0;
+    if(p_force_reset!==other.p_force_reset) return 0;
+    if(p_ir_capture!==other.p_ir_capture) return 0;
+    if(p_dr_capture!==other.p_dr_capture) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    bus.chain_program(p_ir_widths,
+      p_dr_widths,
+      p_instructions,
+      p_payload,
+      p_scans,
+      p_keep_ir,
+      p_ir_stops,
+      p_ir_holds,
+      p_dr_stops,
+      p_dr_holds,
+      p_final_pause,
+      p_idle_cycles,
+      p_force_reset,
+      p_ir_capture,
+      p_dr_capture,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_chain_program_cmd) jtag_chain_program_seq;
