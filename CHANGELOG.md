@@ -10,3 +10,8 @@ Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idl
 ## Responder extension
 
 16-state TAP responder, TRST, BYPASS, IDCODE, IR/DR shifting and IDCODE chain parsing. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+## Unreleased extended profile
+
+VHDL-backed attribute evaluation and boundary cell pad bank. See [integration notes](spec/extensions.md).

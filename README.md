@@ -26,4 +26,9 @@ The preview configuration documents the source interface. It has not been approv
 
 Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
-**Current limits** — No general VHDL evaluator or boundary-cell electrical model.
+**Current limits** — GHDL is an optional external dependency. Adapt arbitrary BSDL cell order to the parallel pad bank in the board harness.
+
+
+## Extended profile
+
+[VHDL-backed attribute evaluation and boundary cell pad bank](spec/extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

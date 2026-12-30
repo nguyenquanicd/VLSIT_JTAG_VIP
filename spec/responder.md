@@ -22,11 +22,15 @@ IR and selected DR widths are 1–64. Request meta distinguishes IR from DR upda
 
 ## Limits
 
-BSDL extraction limited to common entity attributes. No boundary cell electrical model. This source has no qualification evidence. It is stimulus and observation infrastructure. An external independent RTL implementation remains necessary for qualification.
-
+GHDL is an optional external dependency. Adapt arbitrary BSDL cell order to the parallel pad bank in the board harness. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
 Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
 
 Use standalone interface tasks only with the corresponding driver quiescent, reset released and an external timeout. Do not run a second service loop on the same pins.
+
+
+## Extended profile
+
+[VHDL-backed attribute evaluation and boundary cell pad bank](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

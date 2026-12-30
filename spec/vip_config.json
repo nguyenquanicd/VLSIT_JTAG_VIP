@@ -3,7 +3,7 @@
   "tag": "jtag",
   "protocol": "JTAG",
   "scope": "Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell",
-  "deferred": "No general VHDL evaluator or boundary-cell electrical model.",
+  "deferred": "GHDL is an optional external dependency. Adapt arbitrary BSDL cell order to the parallel pad bank in the board harness.",
   "outputs": {
     "tck": 1,
     "tms": 1,
@@ -31,5 +31,6 @@
     "opt_force_reset": "0"
   },
   "responder": "16-state TAP responder, TRST, BYPASS, IDCODE, IR/DR shifting and IDCODE chain parsing",
-  "role_extension": "TAP peer, TRST, chain discovery and BSDL attribute extraction"
+  "role_extension": "TAP peer, TRST, chain discovery and BSDL attribute extraction",
+  "extensions": "VHDL-backed attribute evaluation and boundary cell pad bank"
 }

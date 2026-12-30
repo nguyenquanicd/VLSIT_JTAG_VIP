@@ -1,0 +1,23 @@
+# JTAG · VHDL-backed attribute evaluation and boundary cell pad bank
+
+## API
+
+Use tools/bsdl.py for literals or tools/bsdl_ghdl.py device.bsd --work /external/new-directory --package support.vhd for computed attributes. Repeat --package in dependency order. Use --generic NAME=VALUE for static parameters. This optional path runs GHDL on trusted VHDL, requires compatible packages and must use a new external work directory. The jtag_boundary_bank module captures and shifts pad values with enable bits above data bits. Update-DR latches on the falling edge. EXTEST selects the boundary driver with tri-state and weak pull resolution.
+
+## Integration limits
+
+GHDL is an optional external dependency. Adapt arbitrary BSDL cell order to the parallel pad bank in the board harness.
+
+Use the updated sim/jtag_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
+
+## Source map
+
+- [hdl/jtag_advanced.sv](../hdl/jtag_advanced.sv)
+- [hdl/jtag_responder_if.sv](../hdl/jtag_responder_if.sv)
+- [hdl/jtag_if.sv](../hdl/jtag_if.sv)
+- [hdl/jtag_block.svh](../hdl/jtag_block.svh)
+- [tools/bsdl_ghdl.py](../tools/bsdl_ghdl.py)
+
+## Reference and evidence
+
+Design reference — IEEE 1149.1 and BSDL integration. Development source only. Simulation, conformance, coverage, mutation and independent RTL qualification are NOT_RUN. Never substitute these stimulus utilities for a separately sourced RTL DUT.
