@@ -5,3 +5,8 @@ Initial unverified initiator and pin monitor preview.
 ## Unreleased block API
 
 Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell. Verification deferred.
+
+
+## Responder extension
+
+16-state TAP responder, TRST, BYPASS, IDCODE, IR/DR shifting and IDCODE chain parsing. [Integration and limitations](spec/responder.md). Verification deferred.

@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell. Deferred scope includes No BSDL parser, TRST pin or chain discovery.
+Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell. See [current limits](spec/responder.md).
 
 [Draft contract](spec/jtag_vip_spec.md) · [Interface and transfer task](hdl/jtag_if.sv) · [Active example](examples/quickstart/jtag_quickstart.sv) · [Passive example](examples/passive/jtag_passive.sv)
 
@@ -17,3 +17,13 @@ The preview configuration documents the source interface. It has not been approv
 ## Extended transfers
 
 [Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.
+
+
+## Responder extension
+
+16-state TAP responder, TRST, BYPASS, IDCODE, IR/DR shifting and IDCODE chain parsing. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+Call reset_pin or discover_chain, then parse_chain on the responder. Run python tools/bsdl.py device.bsdl for common entity attributes, opcode patterns and boundary-register fields.
+
+**Current limits** — No general VHDL evaluator or boundary-cell electrical model.

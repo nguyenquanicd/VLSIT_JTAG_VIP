@@ -9,4 +9,5 @@ package jtag_vip_pkg;
   `include "jtag_coverage.svh"
   `include "jtag_agent.svh"
   `include "jtag_seq.svh"
+  `include "jtag_responder.svh"
 endpackage

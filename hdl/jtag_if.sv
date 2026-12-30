@@ -6,7 +6,8 @@ interface jtag_if(input logic clk, rst_n);
   logic tms;
   logic tdi;
   wire tdo;
-  modport peer(input tck, tms, tdi, output tdo);
+  logic trst_n=1;
+  modport peer(input trst_n, tck, tms, tdi, output tdo);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
   bit tap_ready;

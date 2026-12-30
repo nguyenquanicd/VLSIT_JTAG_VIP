@@ -27,3 +27,20 @@ task automatic transfer_block(
   end
   end
 endtask
+
+
+task automatic discover_chain(input int unsigned max_devices,output bit stream[$]);
+  stream.delete(); tick();
+  repeat(5) pulse(1,0); pulse(0,0);
+  pulse(1,0); pulse(0,0); pulse(0,0);
+  for(int i=0;i<32*(max_devices+1);i++) begin
+    pulse(i==32*(max_devices+1)-1,1);
+    stream.push_back(captured);
+  end
+  pulse(1,0); pulse(0,0); tap_ready=1;
+endtask
+
+
+task automatic reset_pin(input int unsigned cycles=2);
+  tick(); trst_n=0; tap_ready=0; repeat(cycles) tick(); trst_n=1; tick();
+endtask
