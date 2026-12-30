@@ -36,4 +36,5 @@ interface jtag_if(input logic clk, rst_n);
     input rst_n, tck, tms, tdi, tdo;
   endclocking
   jtag_checker u_checker (.*);
+  `include "jtag_block.svh"
 endinterface

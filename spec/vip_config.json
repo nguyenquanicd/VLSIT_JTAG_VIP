@@ -2,8 +2,8 @@
   "id": "014",
   "tag": "jtag",
   "protocol": "JTAG",
-  "scope": "TAP reset, Run-Test/Idle and 1\u201332 bit IR or DR scan LSB first",
-  "deferred": "Chain discovery and boundary register semantics",
+  "scope": "Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell",
+  "deferred": "No BSDL parser, TRST pin or chain discovery",
   "outputs": {
     "tck": 1,
     "tms": 1,
@@ -20,5 +20,14 @@
   "qualification": "NOT_RUN",
   "approved_gates": [],
   "schema": "vlsit_preview/1",
-  "status": "UNQUALIFIED"
+  "status": "UNQUALIFIED",
+  "reference": "IEEE 1149.1 TAP",
+  "block_options": {
+    "opt_ir": "0",
+    "opt_bit_count": "32",
+    "opt_raw_path": "0",
+    "opt_pause_cycles": "0",
+    "opt_idle_cycles": "0",
+    "opt_force_reset": "0"
+  }
 }

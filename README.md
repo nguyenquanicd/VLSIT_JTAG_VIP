@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-TAP reset, Run-Test/Idle and 1–32 bit IR or DR scan LSB first. Deferred scope includes Chain discovery and boundary register semantics.
+Arbitrary length IR/DR scans, raw TMS/TDI paths, capture, Pause and Run-Test/Idle dwell. Deferred scope includes No BSDL parser, TRST pin or chain discovery.
 
 [Draft contract](spec/jtag_vip_spec.md) · [Interface and transfer task](hdl/jtag_if.sv) · [Active example](examples/quickstart/jtag_quickstart.sv) · [Passive example](examples/passive/jtag_passive.sv)
 
@@ -13,3 +13,7 @@ The sample stream is agent.monitor.samples. The item test checks constructor def
 [Checker](hdl/jtag_checker.sv) · [Preview configuration](spec/vip_config.json) · [Parent catalog](https://github.com/nguyenquanicd/VLSIT_OPEN_VIP_CORE)
 
 The preview configuration documents the source interface. It has not been approved as a flow input. The self-test covers item construction only. The shared base snapshot comes from VLSIT_ASIC_VIP_DESIGN_AI_FLOW d27f1da35e6d.
+
+## Extended transfers
+
+[Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.
