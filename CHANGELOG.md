@@ -30,3 +30,8 @@ See the [advanced mode API and configuration](spec/modes.md). Runtime qualificat
 ## BSDL pad generation with resolved board pulls
 
 See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.
+
+
+## Variable-length boundary and custom data registers
+
+See the [peer and monitor API](spec/peer_modes.md). Runtime qualification is deferred.

@@ -25,3 +25,8 @@ Design reference — IEEE 1149.1 and BSDL integration. Runtime qualification is 
 ## BSDL pad generation with resolved board pulls
 
 See the [combined mode API](combinations.md). Runtime qualification is deferred.
+
+
+## Variable-length boundary and custom data registers
+
+See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.

@@ -35,5 +35,7 @@
   "extensions": "VHDL-backed attribute evaluation and boundary cell pad bank",
   "profile": "BSDL-driven SystemVerilog boundary pad generation",
   "advanced_modes": "Elaborated BSDL to boundary logic with reset and disable policy",
-  "combinations": "BSDL pad generation with resolved board pulls"
+  "combinations": "BSDL pad generation with resolved board pulls",
+  "peer_features": "Variable-length boundary and custom data registers",
+  "peer_constraints": "Instruction width is 2\u201364 bits. Prequeue capture contents before starting a scan when blocking replies are enabled."
 }

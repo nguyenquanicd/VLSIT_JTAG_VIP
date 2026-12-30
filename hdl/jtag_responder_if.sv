@@ -59,30 +59,56 @@ interface jtag_responder_if  (
     tdo=0; tdo_oe=0; state=0; opcode=idcode_op;
   endtask
 
+  int unsigned register_width[bit[63:0]];
+  logic scan[];
+  int head;
+  bit custom_capture=0;
+  // For scans wider than 64 bits retain every shifted bit in the ring.
   task automatic respond();
     packet q,r;
     @(posedge tck or negedge trst_n);
     if(!trst_n) begin idle(); return; end
+    if(ir_bits<2 || ir_bits>64) $fatal(1,"JTAG IR width");
     case(state)
       0: opcode=idcode_op;
       3: begin
-        next_reply(r);
-        width=opcode==((64'h1<<ir_bits)-1)?1:(opcode==idcode_op?32:dr_bits);
-        sh=width==1?0:(opcode==idcode_op?idcode:{r.word(1),r.word(0)});
+        bit bypass;
+        bypass=opcode==(64'hffffffffffffffff>>(64-ir_bits));
+        width=bypass?1:opcode==idcode_op?32:
+          register_width.exists(opcode)?register_width[opcode]:dr_bits;
+        if(width<=0) $fatal(1,"JTAG DR width");
+        scan=new[width]; head=0;
+        if(bypass) scan[0]=0;
+        else if(opcode==idcode_op) foreach(scan[j]) scan[j]=idcode[j];
+        else begin
+          next_reply(r);
+          foreach(scan[j]) scan[j]=r.word(j/32)>>(j%32);
+        end
       end
-      4,11: begin sh=sh>>1; sh[width-1]=tdi; end
-      8,15: begin
-        q=new(); q.meta=state==15; q.id=opcode; q.data.push_back(sh); q.data.push_back(sh>>32);
-        requests.put(q); if(state==15) opcode=sh;
+      4,11: begin scan[head]=tdi; head=(head+1)%width; end
+      10: begin
+        width=ir_bits; scan=new[width]; head=0;
+        if(custom_capture) next_reply(r);
+        foreach(scan[j]) scan[j]=custom_capture?r.word(j/32)>>(j%32):0;
+        scan[0]=1; scan[1]=0;
       end
-      10: begin width=ir_bits; sh=1; end
     endcase
     state=tms?on_one[state]:on_zero[state];
     @(negedge tck or negedge trst_n);
     if(!trst_n) idle();
-    else begin tdo_oe=state==4 || state==11; tdo=sh[0]; end
+    else begin
+      tdo_oe=state==4 || state==11;
+      tdo=tdo_oe?scan[head]:0;
+      if(state==8 || state==15) begin
+        q=new(); q.meta=state==15; q.id=opcode; q.address=opcode; q.count=width;
+        repeat((width+31)/32) q.data.push_back(0);
+        for(int j=0;j<width;j++) q.data[j/32][j%32]=scan[(head+j)%width];
+        sh={q.word(1),q.word(0)};
+        if(state==15) opcode=sh;
+        requests.put(q);
+      end
+    end
   endtask
-
   task automatic serve();
     if(running) $fatal(1,"Responder already active");
     running=1;
