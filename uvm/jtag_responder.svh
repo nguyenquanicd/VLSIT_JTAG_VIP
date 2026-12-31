@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-class jtag_responder extends uvm_component;
-  `uvm_component_utils(jtag_responder)
-  virtual jtag_responder_if vif;
+class jtag_typed_responder #(int PADS=1) extends uvm_component;
+  typedef jtag_typed_responder #(PADS) self_t;
+  typedef virtual jtag_responder_if #(PADS) vif_t;
+  `uvm_component_param_utils(self_t)
+  vif_t vif;
   uvm_analysis_port #(jtag_responder_pkg::packet) observed;
   function new(string name,uvm_component parent);
     super.new(name,parent);
@@ -9,7 +11,7 @@ class jtag_responder extends uvm_component;
   endfunction
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
-    if(!uvm_config_db #(virtual jtag_responder_if)::get(this,"","vif",vif))
+    if(!uvm_config_db #(vif_t)::get(this,"","vif",vif))
       `uvm_fatal("VIF","Missing jtag_responder_if")
   endfunction
   task post(jtag_responder_pkg::packet response);
@@ -35,4 +37,11 @@ class jtag_responder extends uvm_component;
       end
     join
   endtask
+endclass
+
+class jtag_responder extends jtag_typed_responder #();
+  `uvm_component_utils(jtag_responder)
+  function new(string name,uvm_component parent);
+    super.new(name,parent);
+  endfunction
 endclass

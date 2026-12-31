@@ -88,3 +88,7 @@ See [IR profiles](spec/ir_profiles.md) for masked IDCODE matching, ambiguous cha
 ## Base pin checks
 
 See the [property inventory](spec/pin_checks.md) for strict_pins configuration, signal assumptions and runtime status.
+
+## Integrated boundary register
+
+See [TAP pad control](spec/tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLAMP with a shared update latch.

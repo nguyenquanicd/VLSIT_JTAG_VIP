@@ -32,3 +32,7 @@ See [segmented scans and retained DR values](segmented.md).
 ## Chain discovery
 
 See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.
+
+## Integrated boundary register
+
+See [TAP pad control](tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLAMP with a shared update latch.

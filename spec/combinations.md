@@ -32,3 +32,7 @@ See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, parti
 ## Mixed TAP profiles
 
 See [IR profiles](ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.
+
+## Integrated boundary register
+
+See [TAP pad control](tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLAMP with a shared update latch.

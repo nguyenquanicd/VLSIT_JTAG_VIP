@@ -22,7 +22,7 @@ package jtag_responder_pkg;
   endclass
 endpackage
 
-interface jtag_responder_if  (
+interface jtag_responder_if #(parameter int PADS=1) (
   input logic clk,rst_n,
   input logic tck,tms,tdi,trst_n,output logic tdo,tdo_oe
 );
@@ -122,9 +122,43 @@ interface jtag_responder_if  (
       $fatal(1,"IDCODE opcode does not fit IR");
     return words;
   endfunction
+  // Optional digital pad mux. Connect resolved pins and functional drivers
+  // separately so the test instruction replaces the functional output.
+  wire [PADS-1:0] pad_sample,functional_value,functional_oe;
+  logic [2*PADS-1:0] boundary_latch='0;
+  typedef enum {FUNCTIONAL,SAMPLE_PRELOAD,EXTEST,HIGHZ,CLAMP} boundary_mode_t;
+  boundary_mode_t boundary_ops[string],boundary_mode=FUNCTIONAL;
+  wire test_drive=(boundary_mode==EXTEST || boundary_mode==CLAMP);
+  wire [PADS-1:0] pad_value=test_drive?boundary_latch[PADS-1:0]:functional_value;
+  wire [PADS-1:0] pad_oe=boundary_mode==HIGHZ?'0:
+                          test_drive?boundary_latch[2*PADS-1:PADS]:functional_oe;
+  initial if(PADS<1 || PADS>1073741823) $fatal(1,"Invalid JTAG boundary size");
+
+  function automatic bit configure_boundary(input ir_words_t sample_ir,extest_ir,
+      input ir_words_t highz_ir='{},clamp_ir='{});
+    boundary_mode_t proposed[string];
+    ir_words_t ops[4];
+    boundary_mode_t modes[4];
+    if(running) return 0;
+    ops[0]=sample_ir; ops[1]=extest_ir; ops[2]=highz_ir; ops[3]=clamp_ir;
+    modes='{SAMPLE_PRELOAD,EXTEST,HIGHZ,CLAMP};
+    foreach(ops[i]) begin
+      string key;
+      if(i>=2 && !ops[i].size()) continue;
+      if(!valid_ir(ops[i]) || ops[i]===all_ones_ir() ||
+         (has_idcode && ops[i]===reset_ir())) return 0;
+      key=ir_key(ops[i]);
+      if(proposed.exists(key) || widths_by_ir.exists(key) || replies_by_ir.exists(key)) return 0;
+      proposed[key]=modes[i];
+    end
+    boundary_ops=proposed;
+    return 1;
+  endfunction
+
   function automatic void select_ir(input ir_words_t words);
     current_ir=words;
     active_key=ir_key(words);
+    boundary_mode=boundary_ops.exists(active_key)?boundary_ops[active_key]:FUNCTIONAL;
     selected_bypass=words===all_ones_ir();
     selected_idcode=has_idcode && !selected_bypass && words===reset_ir();
     opcode=words[0];
@@ -133,6 +167,7 @@ interface jtag_responder_if  (
   function automatic bit define_dr(input ir_words_t words,input int unsigned n);
     if(!valid_ir(words) || !n || n>32'h7fffffff ||
        words===all_ones_ir() || (has_idcode && words===reset_ir())) return 0;
+    if(boundary_ops.exists(ir_key(words))) return 0;
     if(registers.exists(ir_key(words)) && registers[ir_key(words)].count!=n) return 0;
     widths_by_ir[ir_key(words)]=n;
     return 1;
@@ -155,12 +190,14 @@ interface jtag_responder_if  (
     packet snapshot;
     if(response==null || !valid_ir(words) || words===all_ones_ir() ||
        (has_idcode && words===reset_ir())) return 0;
+    if(boundary_ops.exists(ir_key(words))) return 0;
     snapshot=new response;
     replies_by_ir[ir_key(words)].push_back(snapshot);
     return 1;
   endfunction
   task automatic idle();
     tdo=0; tdo_oe=0; state=0;
+    boundary_mode=FUNCTIONAL; boundary_latch='0;
     if(ir_bits<2) $fatal(1,"JTAG IR width");
     restore_registers(); select_ir(reset_ir());
   endtask
@@ -185,14 +222,19 @@ interface jtag_responder_if  (
     case(state)
       0: begin restore_registers(); select_ir(reset_ir()); end
       3: begin
-        if(selected_bypass) width=1;
+        if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) width=2*PADS;
+        else if(selected_bypass || boundary_mode inside {HIGHZ,CLAMP}) width=1;
         else if(selected_idcode) width=32;
         else if(widths_by_ir.exists(active_key)) width=widths_by_ir[active_key];
         else if(ir_bits<=64 && register_width.exists(opcode)) width=register_width[opcode];
         else width=dr_bits;
         if(width<=0) $fatal(1,"JTAG DR width");
         scan=new[width]; head=0;
-        if(selected_bypass) scan[0]=0;
+        if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) begin
+          for(int j=0;j<PADS;j++) begin
+            scan[j]=pad_sample[j]; scan[PADS+j]=pad_oe[j];
+          end
+        end else if(selected_bypass || boundary_mode inside {HIGHZ,CLAMP}) scan[0]=0;
         else if(selected_idcode) foreach(scan[j]) scan[j]=idcode[j];
         else begin
           if(replies_by_ir.exists(active_key)) begin
@@ -224,6 +266,10 @@ interface jtag_responder_if  (
     else begin
       tdo_oe=state==4 || state==11;
       tdo=tdo_oe?scan[head]:0;
+      if(state==0) begin
+        boundary_mode=FUNCTIONAL; boundary_latch='0;
+        select_ir(reset_ir());
+      end
       if(state==8 || state==15) begin
         q=new(); q.meta=state==15; q.id=opcode; q.address=opcode; q.count=width;
         repeat((width-1)/32+1) q.data.push_back(0);
@@ -231,6 +277,11 @@ interface jtag_responder_if  (
         sh={q.word(1),q.word(0)};
         q.side=current_ir;
         if(state==15) select_ir(q.data);
+        else if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) begin
+          logic [2*PADS-1:0] next_latch;
+          foreach(next_latch[i]) next_latch[i]=q.data[i/32][i%32];
+          boundary_latch=next_latch;
+        end
         else if(registers.exists(active_key)) begin
           packet value;
           value=registers[active_key];
