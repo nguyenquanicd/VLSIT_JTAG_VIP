@@ -4,7 +4,7 @@ Populate `p_observe_cells` in the mapped boundary-vector command when a pad has 
 
 Populate `p_enable_active_low` with one bit per logical pad when its enable cell has inverted polarity. A set bit writes the complement of the logical enable and converts the captured enable back to logical polarity. The command validates mapping lengths and positions before pulsing TCK. Fill values retain their physical encoding, including those of observation-only cells.
 
-The new options work with parked devices, repeated active scans, per-vector pauses and optional BYPASS release. Direct `boundary_vectors` calls accept the optional queues after `vector_pause_counts`. Each logical pad still needs its own mapped drive and enable cell. Supply the physical layout expected by the selected SAMPLE/PRELOAD and active instruction.
+The new options work with parked devices, repeated active scans, per-vector pauses and optional BYPASS release. Direct `boundary_vectors` calls accept the optional queues after `vector_pause_counts`. Mapped pads with fixed directions can mark inapplicable cells as absent. Supply the physical layout expected by the selected SAMPLE/PRELOAD and active instruction.
 
 The example maps two pads to separate drive, observation and enable cells. The first pad uses an active-low enable. The second TAP is omitted from the active data layout and contributes one BYPASS bit.
 
@@ -38,3 +38,7 @@ The example maps two pads to separate drive, observation and enable cells. The f
 
 
 Runtime qualification remains NOT_RUN.
+
+## Fixed-direction boundary pads
+
+See [Support fixed-direction pads in mapped boundary scan vectors](fixed_pad_cells.md). Runtime qualification remains NOT_RUN.

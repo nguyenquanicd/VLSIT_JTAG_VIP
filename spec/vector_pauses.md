@@ -34,3 +34,7 @@ Runtime qualification remains NOT_RUN.
 ## Separate boundary input cells
 
 See [Map separate JTAG boundary observation cells and enable polarities](boundary_input_cells.md). Runtime qualification remains NOT_RUN.
+
+## Fixed-direction boundary pads
+
+See [Support fixed-direction pads in mapped boundary scan vectors](fixed_pad_cells.md). Runtime qualification remains NOT_RUN.

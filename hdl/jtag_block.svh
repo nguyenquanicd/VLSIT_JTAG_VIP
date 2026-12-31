@@ -403,6 +403,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     input int unsigned active_stops[$]={},active_holds[$]={},
     input int unsigned vector_pause_counts[$]={},observe_cells[$]={},
     input bit enable_active_low[$]={});
+  localparam int unsigned NO_CELL=32'hffff_ffff;
   typedef struct { int unsigned stops[$],holds[$]; } pause_plan_t;
   pause_plan_t vector_pauses[];
   longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr;
@@ -470,16 +471,33 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       v=mapped?value_cells[base+j]:j;
       e=mapped?enable_cells[base+j]:j+pad_counts[i];
       sense_cell=observe_cells.size()?observe_cells[base+j]:v;
-      if($isunknown({v,e,sense_cell}) || v>=widths[i] || e>=widths[i] ||
-         sense_cell>=widths[i] || v==e || occupied.exists(v) || occupied.exists(e) ||
-         observed.exists(sense_cell)) return;
-      occupied[v]=1; occupied[e]=1; observed[sense_cell]=1;
+      if($isunknown({v,e,sense_cell}) ||
+         (v==NO_CELL && (e!=NO_CELL || sense_cell==NO_CELL))) return;
+      if(v!=NO_CELL) begin
+        if(v>=widths[i] || occupied.exists(v)) return;
+        occupied[v]=1;
+      end
+      if(e!=NO_CELL) begin
+        if(e>=widths[i] || occupied.exists(e)) return;
+        occupied[e]=1;
+      end else if(enable_active_low.size() && enable_active_low[base+j]) return;
+      if(sense_cell!=NO_CELL) begin
+        if(sense_cell>=widths[i] || observed.exists(sense_cell)) return;
+        observed[sense_cell]=1;
+      end
       values.push_back(v); controls.push_back(e); observations.push_back(sense_cell);
       active_low.push_back(enable_active_low.size()?enable_active_low[base+j]:0);
     end
     base+=pad_counts[i];
   end
   // Preflight every instruction and invariant before changing the TAP state.
+  foreach(values[i]) if(controls[i]==NO_CELL) begin
+    for(int f=0;f<settle.size();f++) begin
+      int unsigned at;
+      at=f*total_pads+i;
+      if(enables[at]!=(values[i]!=NO_CELL) || (values[i]==NO_CELL && drive[at])) return;
+    end
+  end
   cursor=0; base=0;
   foreach(ir_widths[i]) begin
     bit sample_bypass,active_bypass;
@@ -511,8 +529,9 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     for(int j=0;j<widths[i];j++)
       serial.push_back(pad_counts[i] && fill_cells.size()?fill_cells[cell_base+j]:0);
     for(int j=0;j<pad_counts[i];j++) begin
-      serial[start+values[base+j]]=drive[base+j];
-      serial[start+controls[base+j]]=enables[base+j] ^ active_low[base+j];
+      if(values[base+j]!=NO_CELL) serial[start+values[base+j]]=drive[base+j];
+      if(controls[base+j]!=NO_CELL)
+        serial[start+controls[base+j]]=enables[base+j] ^ active_low[base+j];
     end
     base+=pad_counts[i]; cell_base+=widths[i];
   end
@@ -520,8 +539,10 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
   cursor=0; base=0;
   foreach(pad_counts[i]) begin
     for(int j=0;j<pad_counts[i];j++) begin
-      functional_pads.push_back(captured_bits[cursor+observations[base+j]]);
-      functional_oe.push_back(captured_bits[cursor+controls[base+j]] ^ active_low[base+j]);
+      functional_pads.push_back(observations[base+j]==NO_CELL ?
+                                1'bx : captured_bits[cursor+observations[base+j]]);
+      functional_oe.push_back(controls[base+j]==NO_CELL ? values[base+j]!=NO_CELL :
+                              captured_bits[cursor+controls[base+j]] ^ active_low[base+j]);
     end
     cursor+=widths[i]; base+=pad_counts[i];
   end
@@ -541,8 +562,9 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
         for(int j=0;j<widths[i];j++)
           serial.push_back(fill_cells.size()?fill_cells[cell_base+j]:0);
         for(int j=0;j<pad_counts[i];j++) begin
-          serial[start+values[n+j]]=drive[base+n+j];
-          serial[start+controls[n+j]]=enables[base+n+j] ^ active_low[n+j];
+          if(values[n+j]!=NO_CELL) serial[start+values[n+j]]=drive[base+n+j];
+          if(controls[n+j]!=NO_CELL)
+            serial[start+controls[n+j]]=enables[base+n+j] ^ active_low[n+j];
         end
       end
       n+=pad_counts[i]; cell_base+=widths[i];
@@ -556,8 +578,10 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       if(!pad_counts[i] || parked[i]) cursor++;
       else begin
         for(int j=0;j<pad_counts[i];j++) begin
-          sensed.push_back(captured_bits[cursor+observations[base+j]]);
-          observed_oe.push_back(captured_bits[cursor+controls[base+j]] ^ active_low[base+j]);
+          sensed.push_back(observations[base+j]==NO_CELL ?
+                           1'bx : captured_bits[cursor+observations[base+j]]);
+          observed_oe.push_back(controls[base+j]==NO_CELL ? values[base+j]!=NO_CELL :
+                                captured_bits[cursor+controls[base+j]] ^ active_low[base+j]);
         end
         cursor+=widths[i];
       end
