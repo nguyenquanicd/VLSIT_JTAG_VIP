@@ -48,3 +48,7 @@ See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).
 ## Paused and repeated scans
 
 See [segmented scans and retained DR values](segmented.md).
+
+## Passive TAP paths
+
+See [Track per-TAP data paths from observed JTAG instructions](passive_paths.md). Runtime qualification remains NOT_RUN.

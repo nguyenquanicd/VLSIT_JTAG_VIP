@@ -47,3 +47,7 @@ A queued post_ir response overrides one capture. The stored register takes prior
 ## Chain discovery
 
 See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.
+
+## Passive TAP paths
+
+See [Track per-TAP data paths from observed JTAG instructions](passive_paths.md). Runtime qualification remains NOT_RUN.

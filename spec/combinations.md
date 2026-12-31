@@ -40,3 +40,7 @@ See [TAP pad control](tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLA
 ## Mixed TAP controller
 
 See [boundary vectors](boundary_vectors.md) for preloading, holding parked TAPs and capturing several vectors under one grant.
+
+## Passive TAP paths
+
+See [Track per-TAP data paths from observed JTAG instructions](passive_paths.md). Runtime qualification remains NOT_RUN.

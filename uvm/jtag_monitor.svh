@@ -11,6 +11,25 @@ class jtag_transfer extends uvm_sequence_item;
   int unsigned pause_entries,pause_clocks,resume_count;
   int unsigned pause_offsets[$],pause_lengths[$];
   string reason;
+  int unsigned path_widths[$];
+  longint unsigned path_bits;
+  bit path_known;
+  // A longer scan exposes the capture first and the final update last.
+  function bit device_slice(input int unsigned index,input bit from_tdo,output logic value[$]);
+    longint signed offset;
+    value.delete();
+    if(!path_known || aborted_by_reset || malformed || index>=path_widths.size() ||
+       !bits || words.size()!=(bits-1)/32+1 ||
+       shifted_out.size()!=words.size()) return 0;
+    offset=from_tdo?0:longint'(bits)-longint'(path_bits);
+    for(int i=0;i<index;i++) offset+=path_widths[i];
+    if(offset<0 || offset+path_widths[index]>bits) return 0;
+    for(int j=0;j<path_widths[index];j++) begin
+      value.push_back(from_tdo?shifted_out[offset/32][offset%32]:words[offset/32][offset%32]);
+      offset++;
+    end
+    return 1;
+  endfunction
   // Extract either direction of a physical scan using actual path lengths.
   function bit tap_slice(input int unsigned widths[$],input int unsigned tap_index,
                          input bit from_tdo,output logic value[$]);
@@ -44,6 +63,7 @@ class jtag_transfer extends uvm_sequence_item;
     aborted_by_reset=source.aborted_by_reset;
     malformed=source.malformed;
     start_cycle=source.start_cycle;
+    path_widths=source.path_widths; path_known=source.path_known; path_bits=source.path_bits;
     words=source.words;
     instruction=source.instruction;
     bits=source.bits;
@@ -61,6 +81,8 @@ class jtag_transfer extends uvm_sequence_item;
     if(pause_entries!=other.pause_entries) return 0;
     if(pause_clocks!=other.pause_clocks) return 0;
     if(resume_count!=other.resume_count) return 0;
+    if(path_widths!=other.path_widths || path_known!=other.path_known ||
+       path_bits!=other.path_bits) return 0;
     if(words!==other.words) return 0;
     if(instruction!==other.instruction) return 0;
     if(bits!==other.bits) return 0;
@@ -195,22 +217,67 @@ class jtag_monitor extends uvm_monitor;
   transfer_t scan;
   int next0[16]='{1,1,3,4,4,6,6,4,1,10,11,11,13,13,11,1};
   int next1[16]='{0,2,9,5,5,8,7,8,2,0,12,12,15,14,15,2};
+  int unsigned selected_widths[$];
+  int unsigned reset_ones;
+  bit synchronized_tap;
+  function void reset_paths(bit known);
+    selected_widths.delete();
+    foreach(cfg.chain[i]) selected_widths.push_back(known?cfg.chain[i].reset_width:0);
+  endfunction
+  function void snapshot_path();
+    int unsigned width;
+    scan.path_known=cfg.chain.size()!=0;
+    foreach(cfg.chain[i]) begin
+      width=scan.instruction?cfg.chain[i].ir_width:selected_widths[i];
+      scan.path_widths.push_back(width); scan.path_bits+=width;
+      if(!width) scan.path_known=0;
+    end
+    if(!scan.path_known) scan.path_bits=0;
+  endfunction
+  function void update_paths();
+    longint signed start_bit;
+    if(!scan.instruction || !scan.path_known || !synchronized_tap) return;
+    start_bit=longint'(scan.bits)-longint'(scan.path_bits);
+    foreach(cfg.chain[i]) begin
+      logic [31:0] opcode[$];
+      string key;
+      int unsigned n;
+      n=cfg.chain[i].ir_width;
+      selected_widths[i]=0;
+      if(start_bit>=0) begin
+        repeat((n-1)/32+1) opcode.push_back(0);
+        for(int j=0;j<n;j++)
+          opcode[j/32][j%32]=scan.words[(start_bit+j)/32][(start_bit+j)%32];
+        key=cfg.opcode_key(n,opcode);
+        if(key.len()) begin
+          if(cfg.chain[i].lengths.exists(key)) selected_widths[i]=cfg.chain[i].lengths[key];
+          else selected_widths[i]=cfg.chain[i].fallback;
+        end
+      end
+      start_bit+=n;
+    end
+  endfunction
   function void flush_decoder();
-    tap=0; last_tck=0; scan=null;
+    tap=0; last_tck=0; scan=null; reset_ones=0; synchronized_tap=0; reset_paths(0);
   endfunction
 
   function void decode_step(jtag_sample p);
 
     bit rising,falling;
     rising=!last_tck && p.tck===1; falling=last_tck && p.tck===0; last_tck=p.tck;
-    if(p.trst_n===0) begin terminate_partial(1); return; end
+    if(p.trst_n===0) begin
+      terminate_partial(1); reset_paths(1); synchronized_tap=1;
+      last_tck=p.tck===1;
+      return;
+    end
+    if($isunknown({p.trst_n,p.tck})) begin terminate_partial(0); return; end
     if(falling && (tap inside {8,15}) && scan!=null) begin
-      publish(scan); scan=null;
+      update_paths(); publish(scan); scan=null;
     end
     if(!rising) return;
     if($isunknown(p.tms)) begin terminate_partial(0); return; end
     if(tap inside {3,10}) begin
-      scan=begin_transfer("scan"); scan.instruction=tap==10;
+      scan=begin_transfer("scan"); scan.instruction=tap==10; snapshot_path();
     end
     if(scan!=null) begin
       if((tap inside {5,12}) && !p.tms) begin
@@ -228,6 +295,12 @@ class jtag_monitor extends uvm_monitor;
       scan.words[scan.bits/32][scan.bits%32]=p.tdi;
       scan.shifted_out[scan.bits/32][scan.bits%32]=p.tdo;
       scan.bits++;
+    end
+    if(p.tms) begin
+      if(reset_ones<5) reset_ones++;
+    end else reset_ones=0;
+    if(reset_ones==5 || (synchronized_tap && tap==9 && p.tms)) begin
+      reset_paths(1); synchronized_tap=1;
     end
     tap=p.tms?next1[tap]:next0[tap];
   endfunction
