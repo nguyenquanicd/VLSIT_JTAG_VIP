@@ -386,3 +386,112 @@ task automatic resolve_ir_profiles(input logic [31:0] devices[$],input logic ir_
   foreach(solutions[i]) widths.push_back(solutions[i]);
   status=0;
 endtask
+
+// TDO-first compact boundary banks. Preload vector zero under SAMPLE,
+// then capture vector i while loading i+1. A parked TAP retains its preload
+// and contributes one bypass bit during every active data scan.
+task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
+    input bit parked[$],sample_ir[$],active_ir[$],drive[$],enables[$],
+    input int unsigned settle[$],input int unsigned final_pause,
+    input bit force_reset,release_chain,
+    output logic functional_pads[$],functional_oe[$],sensed[$],observed_oe[$],
+    output int unsigned completed,status);
+  longint unsigned total_ir,selected_ir,total_pads,physical_dr;
+  int unsigned cursor,base,n;
+  bit preload[$],active[$],serial[$];
+  int unsigned no_stops[$];
+  logic captured_bits[$];
+  status=1; completed=0;
+  functional_pads.delete(); functional_oe.delete();
+  sensed.delete(); observed_oe.delete();
+  if(!ir_widths.size() || !settle.size() || ir_widths.size()!=pad_counts.size() ||
+     parked.size()!=pad_counts.size()) return;
+  total_ir=0; selected_ir=0; total_pads=0; physical_dr=0;
+  foreach(ir_widths[i]) begin
+    if(ir_widths[i]<2 || (!pad_counts[i] && parked[i])) return;
+    total_ir+=ir_widths[i];
+    if(pad_counts[i]) selected_ir+=ir_widths[i];
+    total_pads+=pad_counts[i];
+    physical_dr+=pad_counts[i]?2*64'(pad_counts[i]):1;
+  end
+  if(!total_pads || total_ir>32'h7fffffff || physical_dr>32'h7fffffff ||
+     selected_ir!=sample_ir.size() || selected_ir!=active_ir.size() ||
+     total_pads*settle.size()!=drive.size() || drive.size()!=enables.size()) return;
+  // Preflight every instruction and invariant before changing the TAP state.
+  cursor=0; base=0;
+  foreach(ir_widths[i]) begin
+    bit sample_bypass,active_bypass;
+    sample_bypass=1; active_bypass=1;
+    for(int j=0;j<ir_widths[i];j++) begin
+      if(!pad_counts[i]) begin preload.push_back(1); active.push_back(1); end
+      else begin
+        preload.push_back(sample_ir[cursor]); active.push_back(active_ir[cursor]);
+        sample_bypass&=sample_ir[cursor]; active_bypass&=active_ir[cursor];
+        cursor++;
+      end
+    end
+    if(pad_counts[i] && (sample_bypass || active_bypass)) return;
+    if(parked[i]) for(int f=1;f<settle.size();f++) begin
+      for(int j=0;j<pad_counts[i];j++) begin
+        int unsigned at;
+        at=f*total_pads+base+j;
+        if(drive[at]!=drive[base+j] || enables[at]!=enables[base+j]) return;
+      end
+    end
+    base+=pad_counts[i];
+  end
+  if(force_reset || !tap_ready) begin repeat(5) pulse(1,0); pulse(0,0); end
+  shift_sections(1,preload,no_stops,no_stops,final_pause,0,captured_bits);
+  base=0;
+  foreach(pad_counts[i]) begin
+    n=pad_counts[i];
+    if(!n) serial.push_back(0);
+    for(int j=0;j<n;j++) serial.push_back(drive[base+j]);
+    for(int j=0;j<n;j++) serial.push_back(enables[base+j]);
+    base+=n;
+  end
+  shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
+  cursor=0;
+  foreach(pad_counts[i]) begin
+    n=pad_counts[i];
+    if(!n) cursor++;
+    for(int j=0;j<n;j++) functional_pads.push_back(captured_bits[cursor+j]);
+    for(int j=0;j<n;j++) functional_oe.push_back(captured_bits[cursor+n+j]);
+    cursor+=2*n;
+  end
+  shift_sections(1,active,no_stops,no_stops,final_pause,0,captured_bits);
+  foreach(settle[f]) begin
+    repeat(settle[f]) pulse(0,0);
+    // Re-load the last vector on its own capture so the pins never shift
+    // to an unintended output value before optional BYPASS release.
+    base=(f+1<settle.size()?f+1:f)*total_pads;
+    serial.delete();
+    foreach(pad_counts[i]) begin
+      n=pad_counts[i];
+      if(!n || parked[i]) serial.push_back(0);
+      else begin
+        for(int j=0;j<n;j++) serial.push_back(drive[base+j]);
+        for(int j=0;j<n;j++) serial.push_back(enables[base+j]);
+      end
+      base+=n;
+    end
+    shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
+    cursor=0;
+    foreach(pad_counts[i]) begin
+      n=pad_counts[i];
+      if(!n || parked[i]) cursor++;
+      else begin
+        for(int j=0;j<n;j++) sensed.push_back(captured_bits[cursor+j]);
+        for(int j=0;j<n;j++) observed_oe.push_back(captured_bits[cursor+n+j]);
+        cursor+=2*n;
+      end
+    end
+    completed++;
+  end
+  if(release_chain) begin
+    serial.delete();
+    repeat(total_ir) serial.push_back(1);
+    shift_sections(1,serial,no_stops,no_stops,final_pause,0,captured_bits);
+  end
+  status=0;
+endtask

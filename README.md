@@ -92,3 +92,7 @@ See the [property inventory](spec/pin_checks.md) for strict_pins configuration, 
 ## Integrated boundary register
 
 See [TAP pad control](spec/tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLAMP with a shared update latch.
+
+## Mixed TAP controller
+
+See [boundary vectors](spec/boundary_vectors.md) for preloading, holding parked TAPs and capturing several vectors under one grant.

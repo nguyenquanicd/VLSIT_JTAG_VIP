@@ -46,3 +46,7 @@ See [IR profiles](ir_profiles.md) for masked IDCODE matching, ambiguous chain la
 ## Integrated boundary register
 
 See [TAP pad control](tap_boundary.md) for SAMPLE/PRELOAD, EXTEST, HIGHZ and CLAMP with a shared update latch.
+
+## Mixed TAP controller
+
+See [boundary vectors](boundary_vectors.md) for preloading, holding parked TAPs and capturing several vectors under one grant.

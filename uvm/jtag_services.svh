@@ -392,3 +392,93 @@ class jtag_resolve_ir_profiles_cmd extends jtag_service_item;
   endtask
 endclass
 typedef jtag_service_seq #(jtag_resolve_ir_profiles_cmd) jtag_resolve_ir_profiles_seq;
+
+
+class jtag_boundary_vectors_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_boundary_vectors_cmd)
+  int unsigned p_ir_widths[$]; // input
+  int unsigned p_pad_counts[$]; // input
+  bit p_parked[$]; // input
+  bit p_sample_ir[$]; // input
+  bit p_active_ir[$]; // input
+  bit p_drive[$]; // input
+  bit p_enables[$]; // input
+  int unsigned p_settle[$]; // input
+  int unsigned p_final_pause; // input
+  bit p_force_reset; // input
+  bit p_release_chain=1; // input
+  logic p_functional_pads[$]; // output
+  logic p_functional_oe[$]; // output
+  logic p_sensed[$]; // output
+  logic p_observed_oe[$]; // output
+  int unsigned p_completed; // output
+  int unsigned p_status; // output
+  function new(string name="jtag_boundary_vectors_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_boundary_vectors_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_ir_widths=src.p_ir_widths;
+    p_pad_counts=src.p_pad_counts;
+    p_parked=src.p_parked;
+    p_sample_ir=src.p_sample_ir;
+    p_active_ir=src.p_active_ir;
+    p_drive=src.p_drive;
+    p_enables=src.p_enables;
+    p_settle=src.p_settle;
+    p_final_pause=src.p_final_pause;
+    p_force_reset=src.p_force_reset;
+    p_release_chain=src.p_release_chain;
+    p_functional_pads=src.p_functional_pads;
+    p_functional_oe=src.p_functional_oe;
+    p_sensed=src.p_sensed;
+    p_observed_oe=src.p_observed_oe;
+    p_completed=src.p_completed;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_boundary_vectors_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_ir_widths!==other.p_ir_widths) return 0;
+    if(p_pad_counts!==other.p_pad_counts) return 0;
+    if(p_parked!==other.p_parked) return 0;
+    if(p_sample_ir!==other.p_sample_ir) return 0;
+    if(p_active_ir!==other.p_active_ir) return 0;
+    if(p_drive!==other.p_drive) return 0;
+    if(p_enables!==other.p_enables) return 0;
+    if(p_settle!==other.p_settle) return 0;
+    if(p_final_pause!==other.p_final_pause) return 0;
+    if(p_force_reset!==other.p_force_reset) return 0;
+    if(p_release_chain!==other.p_release_chain) return 0;
+    if(p_functional_pads!==other.p_functional_pads) return 0;
+    if(p_functional_oe!==other.p_functional_oe) return 0;
+    if(p_sensed!==other.p_sensed) return 0;
+    if(p_observed_oe!==other.p_observed_oe) return 0;
+    if(p_completed!==other.p_completed) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    bus.boundary_vectors(p_ir_widths,
+      p_pad_counts,
+      p_parked,
+      p_sample_ir,
+      p_active_ir,
+      p_drive,
+      p_enables,
+      p_settle,
+      p_final_pause,
+      p_force_reset,
+      p_release_chain,
+      p_functional_pads,
+      p_functional_oe,
+      p_sensed,
+      p_observed_oe,
+      p_completed,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_boundary_vectors_cmd) jtag_boundary_vectors_seq;
