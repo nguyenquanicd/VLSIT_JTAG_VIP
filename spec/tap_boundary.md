@@ -46,3 +46,7 @@ See [boundary vectors](boundary_vectors.md) for preloading, holding parked TAPs 
 ## Mapped boundary chains
 
 See [Map JTAG boundary values and enables to explicit capture and shift cells](mapped_boundary.md). Runtime qualification remains NOT_RUN.
+
+## Separate boundary input cells
+
+See [Map separate JTAG boundary observation cells and enable polarities](boundary_input_cells.md). Runtime qualification remains NOT_RUN.

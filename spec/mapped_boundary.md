@@ -2,7 +2,7 @@
 
 Set cell_widths, value_cells and enable_cells in boundary_vectors, or populate the corresponding p_ fields in jtag_boundary_vectors_seq. Leave these queues empty for the compact layout. Each width describes the SAMPLE/PRELOAD data register of that TAP, in TDO-first order. A full-width active instruction must select a register with the same layout. An omitted TAP has width one. A parked TAP uses the supplied width during preload and one bit during active scans.
 
-Value and enable arrays contain one local, zero-based scan position per pad in the same logical order as each drive vector. Position zero is the first bit shifted out of that device. The positions must be distinct within a device, including value and enable positions. The mapping assumes the same position for driving and observing a cell and one unique active-high enable cell per pad.
+Value and enable arrays contain one local, zero-based scan position per pad in the same logical order as each drive vector. Position zero is the first bit shifted out of that device. The positions must be distinct within a device, including value and enable positions. By default, driving and observing use the same position and each pad has one unique active-high enable cell.
 
 Optional fill_cells contains the full preload register bits, in TDO-first order with a one-bit placeholder for each omitted TAP. Mapped cells overwrite their fill bits. Unmapped cells receive the same fill bits on every full-width scan. With an empty fill list they receive zero. Choose safe values for auxiliary cells before using EXTEST.
 
@@ -36,3 +36,7 @@ See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md)
 ## Per-vector scan pauses
 
 See [Schedule JTAG active boundary scan pauses per vector](vector_pauses.md). Runtime qualification remains NOT_RUN.
+
+## Separate boundary input cells
+
+See [Map separate JTAG boundary observation cells and enable polarities](boundary_input_cells.md). Runtime qualification remains NOT_RUN.

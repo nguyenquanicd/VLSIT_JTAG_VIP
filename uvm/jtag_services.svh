@@ -417,6 +417,8 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
   bit p_fill_cells[$];
   int unsigned p_ir_stops[$],p_ir_holds[$],p_preload_stops[$],p_preload_holds[$];
   int unsigned p_active_stops[$],p_active_holds[$],p_vector_pause_counts[$];
+  int unsigned p_observe_cells[$];
+  bit p_enable_active_low[$];
   function new(string name="jtag_boundary_vectors_cmd");
     super.new(name);
   endfunction
@@ -431,6 +433,7 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
     p_preload_stops=src.p_preload_stops; p_preload_holds=src.p_preload_holds;
     p_active_stops=src.p_active_stops; p_active_holds=src.p_active_holds;
     p_vector_pause_counts=src.p_vector_pause_counts;
+    p_observe_cells=src.p_observe_cells; p_enable_active_low=src.p_enable_active_low;
     p_pad_counts=src.p_pad_counts;
     p_parked=src.p_parked;
     p_sample_ir=src.p_sample_ir;
@@ -456,7 +459,9 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
     if(p_ir_stops!==other.p_ir_stops || p_ir_holds!==other.p_ir_holds ||
        p_preload_stops!==other.p_preload_stops || p_preload_holds!==other.p_preload_holds ||
        p_active_stops!==other.p_active_stops || p_active_holds!==other.p_active_holds ||
-       p_vector_pause_counts!==other.p_vector_pause_counts) return 0;
+       p_vector_pause_counts!==other.p_vector_pause_counts ||
+       p_observe_cells!==other.p_observe_cells ||
+       p_enable_active_low!==other.p_enable_active_low) return 0;
     if(p_ir_widths!==other.p_ir_widths) return 0;
     if(p_pad_counts!==other.p_pad_counts) return 0;
     if(p_parked!==other.p_parked) return 0;
@@ -495,7 +500,7 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
       p_completed,
       p_status,p_cell_widths,p_value_cells,p_enable_cells,p_fill_cells,
       p_ir_stops,p_ir_holds,p_preload_stops,p_preload_holds,p_active_stops,p_active_holds,
-      p_vector_pause_counts);
+      p_vector_pause_counts,p_observe_cells,p_enable_active_low);
     status=p_status;
   endtask
 endclass

@@ -105,3 +105,7 @@ See [Pause JTAG boundary scans at physical IR and DR offsets](spec/boundary_paus
 ## Per-vector scan pauses
 
 See [Schedule JTAG active boundary scan pauses per vector](spec/vector_pauses.md). Runtime qualification remains NOT_RUN.
+
+## Separate boundary input cells
+
+See [Map separate JTAG boundary observation cells and enable polarities](spec/boundary_input_cells.md). Runtime qualification remains NOT_RUN.
