@@ -59,9 +59,11 @@
     "jtag_chain_seq",
     "jtag_scan_chain_seq",
     "jtag_chain_program_seq",
-    "jtag_inventory_chain_seq"
+    "jtag_inventory_chain_seq",
+    "jtag_resolve_ir_profiles_seq"
   ],
   "monitor_extension": "Pause and resume tracking",
   "responder_api": "post_key",
-  "responder_policy": "Instruction-specific capture"
+  "responder_policy": "Instruction-specific capture",
+  "ir_profiles": "Masked IDCODE, four-state Capture-IR matching and static responder signatures"
 }

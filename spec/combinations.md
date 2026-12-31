@@ -28,3 +28,7 @@ See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred
 ## Chain discovery
 
 See [measured TAP inventory](inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.
+
+## Mixed TAP profiles
+
+See [IR profiles](ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.

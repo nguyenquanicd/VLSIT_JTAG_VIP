@@ -289,3 +289,100 @@ task automatic inventory_chain(input int unsigned max_devices,max_ir_bits,
       widths.push_back((i+1==devices.size()?ir_length:earliest[i+1])-earliest[i]);
   end
 endtask
+
+
+// Offline resolution of a complete TDO-first capture. Each catalog row
+// supplies one possible IR width and a serial pattern with X wildcards.
+task automatic resolve_ir_profiles(input logic [31:0] devices[$],input logic ir_capture[$],
+    input int unsigned hints[$],input logic [31:0] id_value[$],id_mask[$],
+    input int unsigned lengths[$],input logic patterns[$],
+    output int unsigned widths[$],candidate_taps[$],candidate_rows[$],status);
+  typedef struct {int pos,row_id; bit certain;} edge_t;
+  typedef edge_t edge_list_t[$];
+  edge_list_t paths[];
+  bit reach[int],prior[int],rows_here[int];
+  int base[],n,span,solutions[];
+  bit ambiguous,uncertain;
+  longint unsigned total;
+  status=1;
+  widths.delete(); candidate_taps.delete(); candidate_rows.delete();
+  n=devices.size(); span=ir_capture.size();
+  if(!n || n>span/2 || !lengths.size() || id_value.size()!=lengths.size() ||
+     id_mask.size()!=lengths.size() || (hints.size() && hints.size()!=n)) return;
+  foreach(hints[i]) if(hints[i]==1) return;
+  foreach(devices[i]) begin
+    if($isunknown(devices[i])) begin status=2; return; end
+    if((devices[i]!=0 && !devices[i][0]) || devices[i]=='1) return;
+  end
+  total=0;
+  base=new[lengths.size()];
+  foreach(lengths[r]) begin
+    if(lengths[r]<2 || $isunknown({id_value[r],id_mask[r]}) ||
+       !id_mask[r][0] || (!id_value[r][0] && id_value[r]!=0)) return;
+    base[r]=total;
+    total+=lengths[r];
+    if(total>patterns.size()) return;
+    if(patterns[base[r]]!==1 || patterns[base[r]+1]!==0) return;
+  end
+  if(total!=patterns.size()) return;
+  foreach(patterns[k]) if(patterns[k]===1'bz) return;
+
+  // Keep only edges reachable from the start. Unknown samples may
+  // sustain an alternative but cannot establish a required signature.
+  paths=new[n]; solutions=new[n];
+  reach[0]=1;
+  foreach(devices[i]) begin
+    prior=reach; reach.delete();
+    foreach(prior[pos]) begin
+      foreach(lengths[r]) begin
+        edge_t e;
+        bit matches_row;
+        if(hints.size() && hints[i] && hints[i]!=lengths[r]) continue;
+        if(((devices[i]^id_value[r])&id_mask[r])!=0) continue;
+        if(lengths[r]>span-pos-2*(n-i-1)) continue;
+        e.pos=pos; e.row_id=r; e.certain=1; matches_row=1;
+        for(int k=0;k<lengths[r];k++) begin
+          if(patterns[base[r]+k]===1'bx) continue;
+          if($isunknown(ir_capture[pos+k])) e.certain=0;
+          else if(ir_capture[pos+k]!==patterns[base[r]+k]) begin
+            matches_row=0; break;
+          end
+        end
+        if(!matches_row) continue;
+        paths[i].push_back(e);
+        reach[pos+lengths[r]]=1;
+      end
+    end
+    if(!reach.num()) begin status=6; return; end
+  end
+  if(!reach.exists(span)) begin status=6; return; end
+
+  // Walk back from the exact measured end. Equivalent catalog aliases
+  // describe one layout even when several rows match the same TAP.
+  reach.delete(); reach[span]=1;
+  ambiguous=0; uncertain=0;
+  for(int i=n-1;i>=0;i--) begin
+    bit definite;
+    definite=0; solutions[i]=0;
+    prior=reach; reach.delete(); rows_here.delete();
+    for(int j=0;j<paths[i].size();j++) begin
+      edge_t e;
+      int w;
+      e=paths[i][j]; w=lengths[e.row_id];
+      if(!prior.exists(e.pos+w)) continue;
+      reach[e.pos]=1; rows_here[e.row_id]=1;
+      if(solutions[i] && solutions[i]!=w) ambiguous=1;
+      solutions[i]=w;
+      definite|=e.certain;
+    end
+    if(!definite) uncertain=1;
+    foreach(rows_here[r]) begin
+      candidate_taps.push_back(i);
+      candidate_rows.push_back(r);
+    end
+  end
+  if(ambiguous) begin status=7; return; end
+  if(uncertain) begin status=2; return; end
+  foreach(solutions[i]) widths.push_back(solutions[i]);
+  status=0;
+endtask

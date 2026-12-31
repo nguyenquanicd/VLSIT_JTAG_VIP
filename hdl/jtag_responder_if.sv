@@ -169,6 +169,13 @@ interface jtag_responder_if  (
   logic scan[];
   int head;
   bit custom_capture=0;
+  logic ir_signature[$];
+  function automatic bit set_ir_signature(input logic signature_bits[$]);
+    if(signature_bits.size() && (signature_bits.size()!=ir_bits || ir_bits<2 ||
+       signature_bits[0]!==1 || signature_bits[1]!==0)) return 0;
+    ir_signature=signature_bits;
+    return 1;
+  endfunction
   // For scans wider than 64 bits retain every shifted bit in the ring.
   task automatic respond();
     packet q,r;
@@ -201,7 +208,13 @@ interface jtag_responder_if  (
       10: begin
         width=ir_bits; scan=new[width]; head=0;
         if(custom_capture) next_reply(r);
-        foreach(scan[j]) scan[j]=custom_capture?r.word(j/32)>>(j%32):0;
+        if(!custom_capture && ir_signature.size() && ir_signature.size()!=width)
+          $fatal(1,"Capture-IR signature no longer matches ir_bits");
+        foreach(scan[j]) begin
+          if(custom_capture) scan[j]=r.word(j/32)>>(j%32);
+          else if(ir_signature.size()) scan[j]=ir_signature[j];
+          else scan[j]=0;
+        end
         scan[0]=1; scan[1]=0;
       end
     endcase

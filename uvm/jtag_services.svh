@@ -326,3 +326,69 @@ class jtag_inventory_chain_cmd extends jtag_service_item;
   endtask
 endclass
 typedef jtag_service_seq #(jtag_inventory_chain_cmd) jtag_inventory_chain_seq;
+
+
+class jtag_resolve_ir_profiles_cmd extends jtag_service_item;
+  `uvm_object_utils(jtag_resolve_ir_profiles_cmd)
+  logic [31:0] p_devices[$]; // input
+  logic p_ir_capture[$]; // input
+  int unsigned p_hints[$]; // input
+  logic [31:0] p_id_value[$]; // input
+  logic [31:0] p_id_mask[$]; // input
+  int unsigned p_lengths[$]; // input
+  logic p_patterns[$]; // input
+  int unsigned p_widths[$]; // output
+  int unsigned p_candidate_taps[$]; // output
+  int unsigned p_candidate_rows[$]; // output
+  int unsigned p_status; // output
+  function new(string name="jtag_resolve_ir_profiles_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    jtag_resolve_ir_profiles_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_devices=src.p_devices;
+    p_ir_capture=src.p_ir_capture;
+    p_hints=src.p_hints;
+    p_id_value=src.p_id_value;
+    p_id_mask=src.p_id_mask;
+    p_lengths=src.p_lengths;
+    p_patterns=src.p_patterns;
+    p_widths=src.p_widths;
+    p_candidate_taps=src.p_candidate_taps;
+    p_candidate_rows=src.p_candidate_rows;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    jtag_resolve_ir_profiles_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_devices!==other.p_devices) return 0;
+    if(p_ir_capture!==other.p_ir_capture) return 0;
+    if(p_hints!==other.p_hints) return 0;
+    if(p_id_value!==other.p_id_value) return 0;
+    if(p_id_mask!==other.p_id_mask) return 0;
+    if(p_lengths!==other.p_lengths) return 0;
+    if(p_patterns!==other.p_patterns) return 0;
+    if(p_widths!==other.p_widths) return 0;
+    if(p_candidate_taps!==other.p_candidate_taps) return 0;
+    if(p_candidate_rows!==other.p_candidate_rows) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual jtag_if bus);
+    bus.resolve_ir_profiles(p_devices,
+      p_ir_capture,
+      p_hints,
+      p_id_value,
+      p_id_mask,
+      p_lengths,
+      p_patterns,
+      p_widths,
+      p_candidate_taps,
+      p_candidate_rows,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef jtag_service_seq #(jtag_resolve_ir_profiles_cmd) jtag_resolve_ir_profiles_seq;

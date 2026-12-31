@@ -74,3 +74,7 @@ See [full-width instructions, BSDL input and per-TAP capture](tap_chain.md).
 ## Paused and repeated scans
 
 See [segmented scans and retained DR values](segmented.md).
+
+## Mixed TAP profiles
+
+See [IR profiles](ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.

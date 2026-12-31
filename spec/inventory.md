@@ -38,3 +38,7 @@ Use p_widths directly as the IR layout of a later scan_chain command after succe
 | 7 | Ambiguous layout. Supply more width hints |
 
 Check command completion before reading outputs. No simulation or independent RTL qualification was run.
+
+## Mixed TAP profiles
+
+See [IR profiles](ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.

@@ -77,3 +77,7 @@ See [segmented scans and retained DR values](spec/segmented.md).
 ## Chain discovery
 
 See [measured TAP inventory](spec/inventory.md) for IDCODE and BYPASS decoding, partial IR width hints and ambiguous boundaries.
+
+## Mixed TAP profiles
+
+See [IR profiles](spec/ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.
