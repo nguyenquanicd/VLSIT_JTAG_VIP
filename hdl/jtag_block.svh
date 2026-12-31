@@ -400,7 +400,10 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     input bit fill_cells[$]={},
     input int unsigned ir_stops[$]={},ir_holds[$]={},
     input int unsigned preload_stops[$]={},preload_holds[$]={},
-    input int unsigned active_stops[$]={},active_holds[$]={});
+    input int unsigned active_stops[$]={},active_holds[$]={},
+    input int unsigned vector_pause_counts[$]={});
+  typedef struct { int unsigned stops[$],holds[$]; } pause_plan_t;
+  pause_plan_t vector_pauses[];
   longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr;
   int unsigned cursor,base,n,cell_base;
   int unsigned widths[$],values[$],controls[$];
@@ -433,8 +436,25 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
      selected_ir!=sample_ir.size() || selected_ir!=active_ir.size() ||
      total_pads*settle.size()!=drive.size() || drive.size()!=enables.size()) return;
   if(!valid_stops(ir_stops,ir_holds,total_ir) ||
-     !valid_stops(preload_stops,preload_holds,physical_dr) ||
-     !valid_stops(active_stops,active_holds,active_dr)) return;
+     !valid_stops(preload_stops,preload_holds,physical_dr)) return;
+  if(vector_pause_counts.size()) begin
+    int unsigned first;
+    if(vector_pause_counts.size()!=settle.size() || active_stops.size()!=active_holds.size()) return;
+    vector_pauses=new[settle.size()];
+    first=0;
+    foreach(vector_pause_counts[f]) begin
+      int unsigned count;
+      count=vector_pause_counts[f];
+      if($isunknown(count) || count>active_stops.size()-first) return;
+      if(count) begin
+        vector_pauses[f].stops=active_stops[first:first+count-1];
+        vector_pauses[f].holds=active_holds[first:first+count-1];
+        if(!valid_stops(vector_pauses[f].stops,vector_pauses[f].holds,active_dr)) return;
+      end
+      first+=count;
+    end
+    if(first!=active_stops.size()) return;
+  end else if(!valid_stops(active_stops,active_holds,active_dr)) return;
   if(mapped && (value_cells.size()!=total_pads || enable_cells.size()!=total_pads ||
      (fill_cells.size() && fill_cells.size()!=physical_dr))) return;
   base=0;
@@ -519,7 +539,10 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       end
       n+=pad_counts[i]; cell_base+=widths[i];
     end
-    shift_sections(0,serial,active_stops,active_holds,final_pause,0,captured_bits);
+    if(vector_pauses.size())
+      shift_sections(0,serial,vector_pauses[f].stops,vector_pauses[f].holds,
+                     final_pause,0,captured_bits);
+    else shift_sections(0,serial,active_stops,active_holds,final_pause,0,captured_bits);
     cursor=0; base=0;
     foreach(pad_counts[i]) begin
       if(!pad_counts[i] || parked[i]) cursor++;

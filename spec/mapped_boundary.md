@@ -32,3 +32,7 @@ Runtime qualification remains NOT_RUN.
 ## Pause schedules for boundary scans
 
 See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md). Runtime qualification remains NOT_RUN.
+
+## Per-vector scan pauses
+
+See [Schedule JTAG active boundary scan pauses per vector](vector_pauses.md). Runtime qualification remains NOT_RUN.

@@ -108,3 +108,7 @@ See [Map JTAG boundary values and enables to explicit capture and shift cells](s
 ## Pause schedules for boundary scans
 
 See [Pause JTAG boundary scans at physical IR and DR offsets](spec/boundary_pause.md). Runtime qualification remains NOT_RUN.
+
+## Per-vector scan pauses
+
+See [Schedule JTAG active boundary scan pauses per vector](spec/vector_pauses.md). Runtime qualification remains NOT_RUN.

@@ -28,3 +28,7 @@ The example preloads six DR bits across two TAPs and uses a five-bit active DR a
 
 
 Runtime qualification remains NOT_RUN.
+
+## Per-vector scan pauses
+
+See [Schedule JTAG active boundary scan pauses per vector](vector_pauses.md). Runtime qualification remains NOT_RUN.
