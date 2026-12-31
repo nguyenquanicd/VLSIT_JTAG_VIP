@@ -60,7 +60,7 @@ function automatic bit valid_stops(input int unsigned offsets[$],holds[$],
                                   input longint unsigned length);
   if(offsets.size()!=holds.size()) return 0;
   foreach(offsets[i]) begin
-    if(!offsets[i] || offsets[i]>=length || !holds[i]) return 0;
+    if($isunknown({offsets[i],holds[i]}) || !offsets[i] || offsets[i]>=length || !holds[i]) return 0;
     if(i && offsets[i]<=offsets[i-1]) return 0;
   end
   return 1;
@@ -397,13 +397,15 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     output logic functional_pads[$],functional_oe[$],sensed[$],observed_oe[$],
     output int unsigned completed,status,
     input int unsigned cell_widths[$]={},value_cells[$]={},enable_cells[$]={},
-    input bit fill_cells[$]={});
-  longint unsigned total_ir,selected_ir,total_pads,physical_dr;
+    input bit fill_cells[$]={},
+    input int unsigned ir_stops[$]={},ir_holds[$]={},
+    input int unsigned preload_stops[$]={},preload_holds[$]={},
+    input int unsigned active_stops[$]={},active_holds[$]={});
+  longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr;
   int unsigned cursor,base,n,cell_base;
   int unsigned widths[$],values[$],controls[$];
   bit mapped;
   bit preload[$],active[$],serial[$];
-  int unsigned no_stops[$];
   logic captured_bits[$];
   status=1; completed=0;
   functional_pads.delete(); functional_oe.delete();
@@ -413,7 +415,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
   mapped=cell_widths.size()!=0;
   if(mapped ? cell_widths.size()!=pad_counts.size() :
               (value_cells.size() || enable_cells.size() || fill_cells.size())) return;
-  total_ir=0; selected_ir=0; total_pads=0; physical_dr=0;
+  total_ir=0; selected_ir=0; total_pads=0; physical_dr=0; active_dr=0;
   foreach(ir_widths[i]) begin
     int unsigned width;
     if($isunknown({ir_widths[i],pad_counts[i]}) || ir_widths[i]<2 ||
@@ -425,10 +427,14 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     if(pad_counts[i]) selected_ir+=ir_widths[i];
     total_pads+=pad_counts[i];
     physical_dr+=width;
+    active_dr+=parked[i]?1:width;
   end
   if(!total_pads || total_ir>32'h7fffffff || physical_dr>32'h7fffffff ||
      selected_ir!=sample_ir.size() || selected_ir!=active_ir.size() ||
      total_pads*settle.size()!=drive.size() || drive.size()!=enables.size()) return;
+  if(!valid_stops(ir_stops,ir_holds,total_ir) ||
+     !valid_stops(preload_stops,preload_holds,physical_dr) ||
+     !valid_stops(active_stops,active_holds,active_dr)) return;
   if(mapped && (value_cells.size()!=total_pads || enable_cells.size()!=total_pads ||
      (fill_cells.size() && fill_cells.size()!=physical_dr))) return;
   base=0;
@@ -469,7 +475,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     base+=pad_counts[i];
   end
   if(force_reset || !tap_ready) begin repeat(5) pulse(1,0); pulse(0,0); end
-  shift_sections(1,preload,no_stops,no_stops,final_pause,0,captured_bits);
+  shift_sections(1,preload,ir_stops,ir_holds,final_pause,0,captured_bits);
   base=0; cell_base=0;
   foreach(pad_counts[i]) begin
     int start;
@@ -482,7 +488,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     end
     base+=pad_counts[i]; cell_base+=widths[i];
   end
-  shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
+  shift_sections(0,serial,preload_stops,preload_holds,final_pause,0,captured_bits);
   cursor=0; base=0;
   foreach(pad_counts[i]) begin
     for(int j=0;j<pad_counts[i];j++) begin
@@ -491,7 +497,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     end
     cursor+=widths[i]; base+=pad_counts[i];
   end
-  shift_sections(1,active,no_stops,no_stops,final_pause,0,captured_bits);
+  shift_sections(1,active,ir_stops,ir_holds,final_pause,0,captured_bits);
   foreach(settle[f]) begin
     repeat(settle[f]) pulse(0,0);
     // Re-load the last vector on its own capture so the pins never shift
@@ -513,7 +519,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       end
       n+=pad_counts[i]; cell_base+=widths[i];
     end
-    shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
+    shift_sections(0,serial,active_stops,active_holds,final_pause,0,captured_bits);
     cursor=0; base=0;
     foreach(pad_counts[i]) begin
       if(!pad_counts[i] || parked[i]) cursor++;
@@ -531,7 +537,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
   if(release_chain) begin
     serial.delete();
     repeat(total_ir) serial.push_back(1);
-    shift_sections(1,serial,no_stops,no_stops,final_pause,0,captured_bits);
+    shift_sections(1,serial,ir_stops,ir_holds,final_pause,0,captured_bits);
   end
   status=0;
 endtask

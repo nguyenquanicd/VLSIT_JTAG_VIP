@@ -28,3 +28,7 @@ In the example the reset DR path is 33 bits. Selecting opcode 2 on TAP zero and 
 
 
 Runtime qualification remains NOT_RUN.
+
+## Pause schedules for boundary scans
+
+See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md). Runtime qualification remains NOT_RUN.

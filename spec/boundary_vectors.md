@@ -43,3 +43,7 @@ Runtime qualification remains NOT_RUN.
 ## Mapped boundary chains
 
 See [Map JTAG boundary values and enables to explicit capture and shift cells](mapped_boundary.md). Runtime qualification remains NOT_RUN.
+
+## Pause schedules for boundary scans
+
+See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md). Runtime qualification remains NOT_RUN.

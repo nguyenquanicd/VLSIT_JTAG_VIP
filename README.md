@@ -104,3 +104,7 @@ See [Track per-TAP data paths from observed JTAG instructions](spec/passive_path
 ## Mapped boundary chains
 
 See [Map JTAG boundary values and enables to explicit capture and shift cells](spec/mapped_boundary.md). Runtime qualification remains NOT_RUN.
+
+## Pause schedules for boundary scans
+
+See [Pause JTAG boundary scans at physical IR and DR offsets](spec/boundary_pause.md). Runtime qualification remains NOT_RUN.

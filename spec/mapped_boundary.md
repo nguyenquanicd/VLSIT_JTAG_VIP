@@ -28,3 +28,7 @@ Functional and active results still use the logical pad order. The example place
 
 
 Runtime qualification remains NOT_RUN.
+
+## Pause schedules for boundary scans
+
+See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md). Runtime qualification remains NOT_RUN.
