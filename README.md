@@ -84,3 +84,7 @@ See [measured TAP inventory](spec/inventory.md) for IDCODE and BYPASS decoding, 
 ## Mixed TAP profiles
 
 See [IR profiles](spec/ir_profiles.md) for masked IDCODE matching, ambiguous chain layouts and persistent Capture-IR signatures.
+
+## Base pin checks
+
+See the [property inventory](spec/pin_checks.md) for strict_pins configuration, signal assumptions and runtime status.

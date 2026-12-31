@@ -1,3 +1,8 @@
-id,kind,expression,status
-JTAG_001,ASSERT,"$rose(tck) |-> !$isunknown({tms,tdi})",NOT_RUN
-JTAG_002,COVER,"$rose(tck)",NOT_RUN
+id,kind,expression,status,label,disable_iff
+JTAG_001,ASSERT,"$rose(tck) |-> !$isunknown({tms,tdi})",NOT_RUN,a_jtag_001,rst_n!==1'b1
+JTAG_002,COVER,$rose(tck),NOT_RUN,c_jtag_activity,rst_n!==1'b1
+C_JTAG_FAULT_CONDITION,COVER,($rose(tck)),NOT_RUN,c_jtag_fault_condition,rst_n!==1'b1
+A_JTAG_CLOCK,ASSERT,(1) |-> (!$isunknown(tck)),NOT_RUN,a_jtag_clock,rst_n!==1'b1 || !strict_pins
+C_JTAG_CLOCK_TRIGGER,COVER,(1),NOT_RUN,c_jtag_clock_trigger,rst_n!==1'b1 || !strict_pins
+A_JTAG_LAUNCH,ASSERT,"($fell(tck)) |-> (!$isunknown({tms,tdi}))",NOT_RUN,a_jtag_launch,rst_n!==1'b1 || !strict_pins
+C_JTAG_LAUNCH_TRIGGER,COVER,($fell(tck)),NOT_RUN,c_jtag_launch_trigger,rst_n!==1'b1 || !strict_pins
