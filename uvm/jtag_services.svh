@@ -413,6 +413,8 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
   logic p_observed_oe[$]; // output
   int unsigned p_completed; // output
   int unsigned p_status; // output
+  int unsigned p_cell_widths[$],p_value_cells[$],p_enable_cells[$];
+  bit p_fill_cells[$];
   function new(string name="jtag_boundary_vectors_cmd");
     super.new(name);
   endfunction
@@ -421,6 +423,8 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
     if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
     super.do_copy(rhs);
     p_ir_widths=src.p_ir_widths;
+    p_cell_widths=src.p_cell_widths; p_value_cells=src.p_value_cells;
+    p_enable_cells=src.p_enable_cells; p_fill_cells=src.p_fill_cells;
     p_pad_counts=src.p_pad_counts;
     p_parked=src.p_parked;
     p_sample_ir=src.p_sample_ir;
@@ -441,6 +445,8 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     jtag_boundary_vectors_cmd other;
     if(!$cast(other,rhs) || other==null) return 0;
+    if(p_cell_widths!==other.p_cell_widths || p_value_cells!==other.p_value_cells ||
+       p_enable_cells!==other.p_enable_cells || p_fill_cells!==other.p_fill_cells) return 0;
     if(p_ir_widths!==other.p_ir_widths) return 0;
     if(p_pad_counts!==other.p_pad_counts) return 0;
     if(p_parked!==other.p_parked) return 0;
@@ -477,7 +483,7 @@ class jtag_boundary_vectors_cmd extends jtag_service_item;
       p_sensed,
       p_observed_oe,
       p_completed,
-      p_status);
+      p_status,p_cell_widths,p_value_cells,p_enable_cells,p_fill_cells);
     status=p_status;
   endtask
 endclass

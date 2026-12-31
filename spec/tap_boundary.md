@@ -42,3 +42,7 @@ This is a compact two-bit-per-pad mapping. Adapt board-specific BSDL cell orderi
 ## Mixed TAP controller
 
 See [boundary vectors](boundary_vectors.md) for preloading, holding parked TAPs and capturing several vectors under one grant.
+
+## Mapped boundary chains
+
+See [Map JTAG boundary values and enables to explicit capture and shift cells](mapped_boundary.md). Runtime qualification remains NOT_RUN.

@@ -1,0 +1,30 @@
+# Explicit boundary cell mapping
+
+Set cell_widths, value_cells and enable_cells in boundary_vectors, or populate the corresponding p_ fields in jtag_boundary_vectors_seq. Leave these queues empty for the compact layout. Each width describes the SAMPLE/PRELOAD data register of that TAP, in TDO-first order. A full-width active instruction must select a register with the same layout. An omitted TAP has width one. A parked TAP uses the supplied width during preload and one bit during active scans.
+
+Value and enable arrays contain one local, zero-based scan position per pad in the same logical order as each drive vector. Position zero is the first bit shifted out of that device. The positions must be distinct within a device, including value and enable positions. The mapping assumes the same position for driving and observing a cell and one unique active-high enable cell per pad.
+
+Optional fill_cells contains the full preload register bits, in TDO-first order with a one-bit placeholder for each omitted TAP. Mapped cells overwrite their fill bits. Unmapped cells receive the same fill bits on every full-width scan. With an empty fill list they receive zero. Choose safe values for auxiliary cells before using EXTEST.
+
+Functional and active results still use the logical pad order. The example places two pad pairs at noncontiguous positions in a six-bit register and supplies values for the remaining cells. The second TAP remains in BYPASS.
+
+~~~systemverilog
+  import jtag_vip_pkg::*;
+  task automatic example(jtag_agent agent);
+    jtag_boundary_vectors_seq s=new();
+    s.command.p_ir_widths='{4,5};
+    s.command.p_pad_counts='{2,0};
+    s.command.p_parked='{0,0};
+    s.command.p_sample_ir='{0,1,0,0};
+    s.command.p_active_ir='{0,0,0,0};
+    s.command.p_drive='{1,0,0,1}; s.command.p_enables='{1,1,1,1};
+    s.command.p_settle='{2,3};
+    s.command.p_cell_widths='{6,1};
+    s.command.p_value_cells='{4,1}; s.command.p_enable_cells='{2,5};
+    s.command.p_fill_cells='{1,0,0,1,0,0,0};
+    s.start(agent.sequencer);
+  endtask
+~~~
+
+
+Runtime qualification remains NOT_RUN.

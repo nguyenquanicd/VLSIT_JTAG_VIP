@@ -100,3 +100,7 @@ See [boundary vectors](spec/boundary_vectors.md) for preloading, holding parked 
 ## Passive TAP paths
 
 See [Track per-TAP data paths from observed JTAG instructions](spec/passive_paths.md). Runtime qualification remains NOT_RUN.
+
+## Mapped boundary chains
+
+See [Map JTAG boundary values and enables to explicit capture and shift cells](spec/mapped_boundary.md). Runtime qualification remains NOT_RUN.

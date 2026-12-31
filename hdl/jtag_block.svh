@@ -395,9 +395,13 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     input int unsigned settle[$],input int unsigned final_pause,
     input bit force_reset,release_chain,
     output logic functional_pads[$],functional_oe[$],sensed[$],observed_oe[$],
-    output int unsigned completed,status);
+    output int unsigned completed,status,
+    input int unsigned cell_widths[$]={},value_cells[$]={},enable_cells[$]={},
+    input bit fill_cells[$]={});
   longint unsigned total_ir,selected_ir,total_pads,physical_dr;
-  int unsigned cursor,base,n;
+  int unsigned cursor,base,n,cell_base;
+  int unsigned widths[$],values[$],controls[$];
+  bit mapped;
   bit preload[$],active[$],serial[$];
   int unsigned no_stops[$];
   logic captured_bits[$];
@@ -406,17 +410,41 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
   sensed.delete(); observed_oe.delete();
   if(!ir_widths.size() || !settle.size() || ir_widths.size()!=pad_counts.size() ||
      parked.size()!=pad_counts.size()) return;
+  mapped=cell_widths.size()!=0;
+  if(mapped ? cell_widths.size()!=pad_counts.size() :
+              (value_cells.size() || enable_cells.size() || fill_cells.size())) return;
   total_ir=0; selected_ir=0; total_pads=0; physical_dr=0;
   foreach(ir_widths[i]) begin
-    if(ir_widths[i]<2 || (!pad_counts[i] && parked[i])) return;
+    int unsigned width;
+    if($isunknown({ir_widths[i],pad_counts[i]}) || ir_widths[i]<2 ||
+       pad_counts[i]>32'h3fffffff || (!pad_counts[i] && parked[i])) return;
+    width=mapped?cell_widths[i]:(pad_counts[i]?2*pad_counts[i]:1);
+    if($isunknown(width) || !width || (!pad_counts[i] && width!=1)) return;
+    widths.push_back(width);
     total_ir+=ir_widths[i];
     if(pad_counts[i]) selected_ir+=ir_widths[i];
     total_pads+=pad_counts[i];
-    physical_dr+=pad_counts[i]?2*64'(pad_counts[i]):1;
+    physical_dr+=width;
   end
   if(!total_pads || total_ir>32'h7fffffff || physical_dr>32'h7fffffff ||
      selected_ir!=sample_ir.size() || selected_ir!=active_ir.size() ||
      total_pads*settle.size()!=drive.size() || drive.size()!=enables.size()) return;
+  if(mapped && (value_cells.size()!=total_pads || enable_cells.size()!=total_pads ||
+     (fill_cells.size() && fill_cells.size()!=physical_dr))) return;
+  base=0;
+  foreach(pad_counts[i]) begin
+    bit occupied[int unsigned];
+    for(int j=0;j<pad_counts[i];j++) begin
+      int unsigned v,e;
+      v=mapped?value_cells[base+j]:j;
+      e=mapped?enable_cells[base+j]:j+pad_counts[i];
+      if($isunknown({v,e}) || v>=widths[i] || e>=widths[i] ||
+         v==e || occupied.exists(v) || occupied.exists(e)) return;
+      occupied[v]=1; occupied[e]=1;
+      values.push_back(v); controls.push_back(e);
+    end
+    base+=pad_counts[i];
+  end
   // Preflight every instruction and invariant before changing the TAP state.
   cursor=0; base=0;
   foreach(ir_widths[i]) begin
@@ -442,22 +470,26 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
   end
   if(force_reset || !tap_ready) begin repeat(5) pulse(1,0); pulse(0,0); end
   shift_sections(1,preload,no_stops,no_stops,final_pause,0,captured_bits);
-  base=0;
+  base=0; cell_base=0;
   foreach(pad_counts[i]) begin
-    n=pad_counts[i];
-    if(!n) serial.push_back(0);
-    for(int j=0;j<n;j++) serial.push_back(drive[base+j]);
-    for(int j=0;j<n;j++) serial.push_back(enables[base+j]);
-    base+=n;
+    int start;
+    start=serial.size();
+    for(int j=0;j<widths[i];j++)
+      serial.push_back(pad_counts[i] && fill_cells.size()?fill_cells[cell_base+j]:0);
+    for(int j=0;j<pad_counts[i];j++) begin
+      serial[start+values[base+j]]=drive[base+j];
+      serial[start+controls[base+j]]=enables[base+j];
+    end
+    base+=pad_counts[i]; cell_base+=widths[i];
   end
   shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
-  cursor=0;
+  cursor=0; base=0;
   foreach(pad_counts[i]) begin
-    n=pad_counts[i];
-    if(!n) cursor++;
-    for(int j=0;j<n;j++) functional_pads.push_back(captured_bits[cursor+j]);
-    for(int j=0;j<n;j++) functional_oe.push_back(captured_bits[cursor+n+j]);
-    cursor+=2*n;
+    for(int j=0;j<pad_counts[i];j++) begin
+      functional_pads.push_back(captured_bits[cursor+values[base+j]]);
+      functional_oe.push_back(captured_bits[cursor+controls[base+j]]);
+    end
+    cursor+=widths[i]; base+=pad_counts[i];
   end
   shift_sections(1,active,no_stops,no_stops,final_pause,0,captured_bits);
   foreach(settle[f]) begin
@@ -466,25 +498,33 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     // to an unintended output value before optional BYPASS release.
     base=(f+1<settle.size()?f+1:f)*total_pads;
     serial.delete();
+    n=0; cell_base=0;
     foreach(pad_counts[i]) begin
-      n=pad_counts[i];
-      if(!n || parked[i]) serial.push_back(0);
+      if(!pad_counts[i] || parked[i]) serial.push_back(0);
       else begin
-        for(int j=0;j<n;j++) serial.push_back(drive[base+j]);
-        for(int j=0;j<n;j++) serial.push_back(enables[base+j]);
+        int start;
+        start=serial.size();
+        for(int j=0;j<widths[i];j++)
+          serial.push_back(fill_cells.size()?fill_cells[cell_base+j]:0);
+        for(int j=0;j<pad_counts[i];j++) begin
+          serial[start+values[n+j]]=drive[base+n+j];
+          serial[start+controls[n+j]]=enables[base+n+j];
+        end
       end
-      base+=n;
+      n+=pad_counts[i]; cell_base+=widths[i];
     end
     shift_sections(0,serial,no_stops,no_stops,final_pause,0,captured_bits);
-    cursor=0;
+    cursor=0; base=0;
     foreach(pad_counts[i]) begin
-      n=pad_counts[i];
-      if(!n || parked[i]) cursor++;
+      if(!pad_counts[i] || parked[i]) cursor++;
       else begin
-        for(int j=0;j<n;j++) sensed.push_back(captured_bits[cursor+j]);
-        for(int j=0;j<n;j++) observed_oe.push_back(captured_bits[cursor+n+j]);
-        cursor+=2*n;
+        for(int j=0;j<pad_counts[i];j++) begin
+          sensed.push_back(captured_bits[cursor+values[base+j]]);
+          observed_oe.push_back(captured_bits[cursor+controls[base+j]]);
+        end
+        cursor+=widths[i];
       end
+      base+=pad_counts[i];
     end
     completed++;
   end

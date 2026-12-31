@@ -39,3 +39,7 @@ The controller scans SAMPLE/PRELOAD, captures functional_pads and functional_oe 
 release_chain selects all-ones BYPASS after the final vector. The UVM field p_release_chain defaults to one. Clearing it leaves the active instructions selected. A watchdog abort may interrupt the scan before release. Check the UVM completion and reset the TAP before relying on its output state after interruption.
 
 Runtime qualification remains NOT_RUN.
+
+## Mapped boundary chains
+
+See [Map JTAG boundary values and enables to explicit capture and shift cells](mapped_boundary.md). Runtime qualification remains NOT_RUN.
