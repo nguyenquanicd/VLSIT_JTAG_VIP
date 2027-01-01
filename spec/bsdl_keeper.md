@@ -1,6 +1,6 @@
 # BSDL KEEPER disable behavior
 
-The BSDL emitters recognize the `KEEPER` disable result for a controlled output. The `--tap-map` command emits `DISABLE_KEEPER` for `jtag_responder_if.configure_boundary_map()`. The `--sv` command includes the keeper driver in the generated resolved `bsdl_board` wrapper. Both options also work through the VHDL elaboration front end.
+The BSDL emitters recognize the `KEEPER` disable result for a controlled output, including OUTPUT2 and BIDIR_OUT cells with a control descriptor. The `--tap-map` command emits `DISABLE_KEEPER` for `jtag_responder_if.configure_boundary_map()`. The `--sv` command includes the keeper driver in the generated resolved `bsdl_board` wrapper. Both options also work through the VHDL elaboration front end.
 
 The keeper observes the most recent resolved 0 or 1 on its pad. It applies that value at weak strength while the boundary output is disabled under test drive. Stronger external drives can change the resolved value and establish a new held value. X and Z samples do not replace the remembered value. Before a known sample, the keeper drives Z. A tie between opposed weak drivers can resolve to X according to the simulator's digital strength rules.
 

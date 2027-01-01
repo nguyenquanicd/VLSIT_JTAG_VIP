@@ -20,6 +20,9 @@ def expand(value, constants, stack=()):
     return "".join(parts)
 
 
+CONTROLLED_OUTPUTS = {"OUTPUT2", "OUTPUT3", "BIDIR", "BIDIR_OUT"}
+
+
 def pad_bank(result, unknown="0"):
     """Emit a boundary shift register with parallel pins ordered by first cell."""
     cells={int(k):v for k,v in result["cells"].items()}
@@ -41,7 +44,7 @@ def pad_bank(result, unknown="0"):
     safe=[unknown]*count
     controls={}
     for i,fields in cells.items():
-        if fields[2].upper() in ("BIDIR","OUTPUT3"):
+        if fields[2].upper() in CONTROLLED_OUTPUTS and len(fields) > 4:
             control,disable=int(fields[4]),int(fields[5])
             if control in controls and controls[control]!=disable:
                 raise ValueError("Inconsistent shared disable polarity")
@@ -58,26 +61,26 @@ def pad_bank(result, unknown="0"):
             continue
         j=pins.index(name.upper())
         lines.append(f"   // pin {j} = {name}")
-        if kind in ("INPUT","OBSERVE_ONLY","BIDIR"):
+        if kind in ("INPUT", "OBSERVE_ONLY", "CLOCK", "BIDIR_IN", "BIDIR"):
             lines.append(f"   sample[{i}]=pad_in[{j}];")
-            if kind in ("INPUT","BIDIR"):
+            if kind in ("INPUT", "BIDIR_IN", "BIDIR"):
                 lines.append(f"   if(extest) core_in[{j}]=latched[{i}];")
-        if kind in ("OUTPUT2","OUTPUT3","BIDIR"):
+        if kind in CONTROLLED_OUTPUTS:
             if kind!="BIDIR":
                 lines.append(f"   sample[{i}]=core_out[{j}];")
             enable="1'b1"
-            if kind!="OUTPUT2":
+            if kind != "OUTPUT2" or opts:
                 ctl,disable_value=int(opts[0]),int(opts[1])
                 if cells[ctl][2].upper() not in ("CONTROL","CONTROLR") or disable_value not in (0,1):
                     raise ValueError("Invalid control cell")
                 enable=f"(latched[{ctl}]!=1'b{disable_value})"
                 lines.append(f"   sample[{ctl}]=core_oe[{j}] ^ 1'b{disable_value};")
             value=f"latched[{i}]"
-            if kind!="OUTPUT2" and len(opts)>2 and opts[2].upper() in ("0","1"):
+            if len(opts) == 3 and opts[2] in ("0", "1"):
                 value=f"({enable}?latched[{i}]:1'b{opts[2]})"
                 enable="1'b1"
             lines.append(f"   if(extest) begin pad_out[{j}]={value}; pad_oe[{j}]={enable}; end")
-        elif kind not in ("INPUT","OBSERVE_ONLY"):
+        elif kind not in ("INPUT", "OBSERVE_ONLY", "CLOCK", "BIDIR_IN"):
             raise ValueError("Unsupported boundary function "+kind)
     lines+=[" end"," always_ff @(posedge tck or negedge trst_n)",
             "   if(!trst_n) sr<='0; else if(cap) sr<=sample;",
@@ -99,7 +102,7 @@ def pad_bank(result, unknown="0"):
               "   assign (weak1,weak0) pads[j]=PULL_DOWN[j]?1'b0:1'bz;",
               " end"]
     for index, (_,name,kind,_,*opts) in sorted(cells.items()):
-        if kind.upper() in ("OUTPUT3","BIDIR") and len(opts)>2:
+        if kind.upper() in CONTROLLED_OUTPUTS and len(opts) == 3:
             result = opts[2].upper()
             value={"PULL0":"0","PULL1":"1","WEAK0":"0","WEAK1":"1"}.get(result)
             if result == "KEEPER":
