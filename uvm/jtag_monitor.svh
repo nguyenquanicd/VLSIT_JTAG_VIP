@@ -32,6 +32,15 @@ class jtag_transfer extends uvm_sequence_item;
     end
     return 1;
   endfunction
+  // Call for a TAP whose currently selected instruction returns a 32-bit code.
+  function bit captured_code32(input int unsigned tap_index,output logic [31:0] code);
+    logic capture_bits[$];
+    code='x;
+    if(instruction || !device_slice(tap_index,1,capture_bits) || capture_bits.size()!=32)
+      return 0;
+    foreach(capture_bits[i]) code[i]=capture_bits[i];
+    return 1;
+  endfunction
   // Extract either direction of a physical scan using actual path lengths.
   function bit tap_slice(input int unsigned widths[$],input int unsigned tap_index,
                          input bit from_tdo,output logic value[$]);

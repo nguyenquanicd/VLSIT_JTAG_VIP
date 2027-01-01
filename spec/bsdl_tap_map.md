@@ -32,6 +32,8 @@ In a controller boundary-vector command, reuse a local enable-cell index for pad
 
 See [compliance pins](compliance_patterns.md) for BSDL parts that require pin qualification.
 
+See [BSDL USERCODE](usercode.md) for optional read-only signature setup and multi-device scans.
+
 See [INTEST and RUNBIST](internal_test.md) for core-side test modes. Runtime qualification is deferred.
 
 [Texas Instruments Testability Primer, boundary-register description](https://www.ti.com/lit/an/ssya002d/ssya002d.pdf#page=58)

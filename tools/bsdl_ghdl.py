@@ -8,7 +8,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from bsdl import pad_bank, parse, tap_map
+from bsdl import pad_bank, parse, tap_map, usercode_setup
 
 def extract(source, work, packages, generics):
     text = source.read_text(encoding="utf8")
@@ -62,12 +62,15 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sv", action="store_true")
     mode.add_argument("--tap-map", action="store_true")
+    mode.add_argument("--usercode-sv", action="store_true")
     parser.add_argument("--preserve-x", action="store_true")
     args = parser.parse_args()
     entity=extract(args.source, args.work.resolve(), args.package, args.generic)
     unknown = "x" if args.preserve_x else "0"
     if args.tap_map:
         print(tap_map(entity, unknown))
+    elif args.usercode_sv:
+        print(usercode_setup(entity))
     elif args.sv:
         print(pad_bank(entity, unknown))
     else:

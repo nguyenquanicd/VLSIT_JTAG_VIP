@@ -239,6 +239,30 @@ def tap_map(result, unknown="0"):
     return "\n".join(lines)
 
 
+def usercode_setup(result):
+    """Emit a read-only USERCODE configuration from literal BSDL fields."""
+    signature = result["attributes"].get("USERCODE_REGISTER", "").upper()
+    if not re.fullmatch("[01X]{32}", signature):
+        raise ValueError("USERCODE_REGISTER must have 32 bits")
+    width = result["ir_bits"]
+    opcodes = result["opcodes"].get("USERCODE", [])
+    if width < 2 or not opcodes or any(
+        len(op) != width or not re.fullmatch("[01]+", op) or "0" not in op
+        for op in opcodes
+    ):
+        raise ValueError("USERCODE requires concrete non-BYPASS opcode encodings")
+
+    lines = ["// Configure tap.ir_bits and its IDCODE policy before this call."]
+    for opcode in dict.fromkeys(opcodes):
+        lsb_first = opcode[::-1]
+        words = [f"32'h{int(lsb_first[i:i + 32][::-1], 2):08x}"
+                 for i in range(0, width, 32)]
+        queue = "'{" + ", ".join(words) + "}"
+        lines.append(f"if (!tap.configure_usercode({queue}, 32'b{signature.lower()}))")
+        lines.append('  $fatal(1, "Invalid BSDL USERCODE configuration");')
+    return "\n".join(lines)
+
+
 def compliance_pattern(value):
     """Decode the ordered port list and alternative IEEE 1149.1 patterns."""
     match = re.fullmatch(r"\s*\((.+)\)\s*\(([^()]*)\)\s*", value, re.S)
@@ -282,12 +306,15 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sv", action="store_true")
     mode.add_argument("--tap-map", action="store_true")
+    mode.add_argument("--usercode-sv", action="store_true")
     parser.add_argument("--preserve-x", action="store_true")
     args = parser.parse_args()
     parsed = parse(args.source.read_text(encoding="utf8"))
     unknown = "x" if args.preserve_x else "0"
     if args.tap_map:
         print(tap_map(parsed, unknown))
+    elif args.usercode_sv:
+        print(usercode_setup(parsed))
     elif args.sv:
         print(pad_bank(parsed, unknown))
     else:

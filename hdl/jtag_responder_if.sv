@@ -443,6 +443,14 @@ interface jtag_responder_if #(parameter int PADS=1, COMPLIANCE_PINS=1) (
     reset_values[key]=value; copy=new value; registers[key]=copy;
     return 1;
   endfunction
+  function automatic bit configure_usercode(input ir_words_t words,input logic [31:0] value);
+    string key;
+    if(running || !valid_ir(words)) return 0;
+    key=ir_key(words);
+    if(widths_by_ir.exists(key) || replies_by_ir.exists(key)) return 0;
+    return define_register(words,32,'{value},'{32'b0});
+  endfunction
+
   function automatic bit post_ir(input ir_words_t words,input packet response);
     packet snapshot;
     if(response==null || !valid_ir(words) || words===all_ones_ir() ||

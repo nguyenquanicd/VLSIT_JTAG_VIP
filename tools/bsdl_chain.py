@@ -46,7 +46,7 @@ def assemble(entries, base):
                 plan["dr_widths"].append(0)
                 continue
             opcode = resolve_opcode(tap, name, entry.get("opcode"))
-            if name == "IDCODE":
+            if name in {"IDCODE", "USERCODE"}:
                 size = 32
             elif name in {"EXTEST", "SAMPLE", "PRELOAD", "SAMPLE_PRELOAD"}:
                 size = int(tap["attributes"]["BOUNDARY_LENGTH"])
@@ -56,7 +56,7 @@ def assemble(entries, base):
                 raise ValueError("Invalid DR width")
             if entry.get("dr_bits", size) != size:
                 raise ValueError("DR width mismatch")
-            data = entry.get("data", "0" * 32 if name == "IDCODE" else None)
+            data = entry.get("data", "0" * 32 if name in {"IDCODE", "USERCODE"} else None)
             if not isinstance(data, str) or len(data) != size or not re.fullmatch("[01]+", data):
                 raise ValueError(f"Supply {size} binary data digits")
             plan["dr_widths"].append(size)

@@ -1,5 +1,7 @@
 # Unreleased
 
+Added read-only USERCODE setup, BSDL emitter and chain scan support for the 32-bit signature, and passive TAP code extraction.
+
 Initial unverified initiator and pin monitor preview.
 
 ## Unreleased block API
