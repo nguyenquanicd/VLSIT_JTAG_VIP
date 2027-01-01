@@ -14,10 +14,23 @@ The active BFM's TCK is half the frequency of its reference clock. Use a 2 MHz r
 | HIR, HDR, TIR, TDR | Prepend and append physical chain bits, including optional TDO checks. Length zero clears the respective field. |
 | ENDIR, ENDDR | Select IDLE or the corresponding Pause state after a scan. |
 | STATE | Stable-state transitions with default paths or an explicit legal TAP path. |
-| RUNTEST | Dwell for a positive number of TCK cycles, with optional run state and ENDSTATE. |
+| RUNTEST | Dwell for a TCK count, a minimum time, or both, with optional maximum time and stable TAP states. |
 | FREQUENCY | Validate a maximum frequency against the configured reference. |
 
-TDI, MASK and SMASK are remembered separately for each of the six scan, header and trailer commands. A new scan length requires a fresh TDI value and defaults omitted masks to all-care. SMASK positions marked don't-care drive zero. TDO expectations apply to the command that specifies them. Headers and trailers keep their configured TDO expectations until redefined. Commands may span multiple lines, end in semicolons and contain `!` or `//` line comments. Parallel I/O commands, direct TRST commands and RUNTEST time or SCK forms produce a compile error with the statement index.
+TDI, MASK and SMASK are remembered separately for each of the six scan, header and trailer commands. A new scan length requires a fresh TDI value and defaults omitted masks to all-care. SMASK positions marked don't-care drive zero. TDO expectations apply to the command that specifies them. Headers and trailers keep their configured TDO expectations until redefined. Commands may span multiple lines, end in semicolons and contain `!` or `//` line comments. Parallel I/O commands, direct TRST commands and the RUNTEST SCK form produce a compile error with the statement index.
+
+## Timed RUNTEST
+
+```svf
+RUNTEST IDLE 10 TCK 15.1E-6 SEC MAXIMUM 20E-6 SEC ENDSTATE DRPAUSE;
+RUNTEST DRPAUSE 2E-6 SEC ENDSTATE IDLE;
+```
+
+With `--tck-hz 1000000`, the first command holds IDLE for 16 TCK periods and then moves to DRPAUSE. The second holds DRPAUSE for two periods before returning to IDLE. Timed commands require the fixture rate. Minimum time rounds up to a whole period and always produces at least one pulse. Maximum time rounds down and can shorten the requested count at the fixture rate. An active `FREQUENCY` ceiling that cannot accommodate the requested count within the maximum causes a compile error. A time window with no eligible whole-period dwell also causes a compile error.
+
+The maximum applies to the clock records emitted for the command's dwell. When the TAP is already in the requested run state, the compiler reports that bench timing may include time spent there before the command. Use the configured clock rate throughout the replay to preserve the compiled dwell times.
+
+[Serial Vector Format Specification, Revision E, RUNTEST command](https://roos.com/roos/documentation.nsf/0c32be87a150d6a988256915007beaf9/92102f712ce51df48825783800832332/%24FILE/SerialVectorFormat_SVF_Spec_RevE.pdf#page=15)
 
 ~~~systemverilog
 jtag_svf_plan_seq seq=new();

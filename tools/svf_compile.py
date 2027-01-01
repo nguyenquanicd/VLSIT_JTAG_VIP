@@ -4,8 +4,9 @@
 
 import argparse
 import re
+import sys
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 from pathlib import Path
 
 
@@ -43,8 +44,10 @@ class Compiler:
     def __init__(self, max_tck, tck_hz):
         self.max_tck = max_tck
         self.tck_hz = tck_hz
+        self.frequency_limit = None
         self.clocks = 0
         self.records = []
+        self.warnings = []
         self.state = "RESET"
         self.scan_fields = {name: Scan() for name in ("SIR", "SDR", "HIR", "HDR", "TIR", "TDR")}
         self.scan_end = {"IR": "IDLE", "DR": "IDLE"}
@@ -148,16 +151,61 @@ class Compiler:
         ending = self.scan_end[prefix]
         self.path([ending] if ending != "IDLE" else [prefix + "UPDATE", "IDLE"])
 
+    @staticmethod
+    def time_in_clocks(seconds, frequency):
+        with localcontext() as context:
+            context.prec = len(seconds.as_tuple().digits) + len(frequency.as_tuple().digits)
+            return seconds * frequency
+
     def runtest(self, words):
         if words and words[0] in STABLE:
             self.run_state = self.run_end = words.pop(0)
-        if len(words) == 4 and words[2] == "ENDSTATE" and words[3] in STABLE:
-            self.run_end = words[3]
-            words = words[:2]
-        if len(words) != 2 or words[1] != "TCK" or not words[0].isdigit() or int(words[0]) < 1:
-            raise ValueError("expected RUNTEST [state] count TCK [ENDSTATE state]")
+        if len(words) >= 2 and words[-2] == "ENDSTATE" and words[-1] in STABLE:
+            self.run_end = words[-1]
+            words = words[:-2]
+
+        count = 0
+        if len(words) >= 2 and words[1] in {"TCK", "SCK"}:
+            if words[1] == "SCK":
+                raise ValueError("RUNTEST SCK requires control of the target system clock")
+            if not words[0].isdigit() or not 0 < int(words[0]) <= 0xffffffff:
+                raise ValueError("RUNTEST TCK count must be between 1 and 4294967295")
+            count = int(words[0])
+            words = words[2:]
+
+        if words or not count:
+            if len(words) not in {2, 5} or words[1] != "SEC" or not REAL.fullmatch(words[0]):
+                raise ValueError("expected RUNTEST minimum time in SEC")
+            if not self.tck_hz:
+                raise ValueError("supply --tck-hz for timed RUNTEST")
+            minimum = Decimal(words[0])
+            required = max(1, self.time_in_clocks(minimum, self.tck_hz).to_integral_value(
+                rounding=ROUND_CEILING))
+            cycles = max(count, required)
+            if len(words) == 5:
+                if words[2] != "MAXIMUM" or words[4] != "SEC" or not REAL.fullmatch(words[3]):
+                    raise ValueError("expected RUNTEST MAXIMUM time in SEC")
+                maximum = Decimal(words[3])
+                if maximum <= minimum:
+                    raise ValueError("RUNTEST maximum must exceed minimum")
+                if count and self.frequency_limit is not None:
+                    if self.time_in_clocks(maximum, self.frequency_limit) < count:
+                        raise ValueError("RUNTEST TCK count cannot fit MAXIMUM at the FREQUENCY ceiling")
+                allowed = self.time_in_clocks(maximum, self.tck_hz).to_integral_value(
+                    rounding=ROUND_FLOOR)
+                if allowed < required:
+                    raise ValueError("RUNTEST time window cannot fit whole TCK periods")
+                cycles = min(cycles, allowed)
+                if self.state == self.run_state:
+                    self.warnings.append(
+                        "RUNTEST MAXIMUM bounds this dwell; a free-running TAP may have "
+                        "already spent time in the run state before the command")
+            if cycles > self.max_tck:
+                raise ValueError("RUNTEST exceeds --max-tck")
+            count = int(cycles)
+
         self.move_stable(self.run_state)
-        self.emit(TAP[self.state].index(self.state), count=int(words[0]))
+        self.emit(TAP[self.state].index(self.state), count=count)
         self.move_stable(self.run_end)
 
     def command(self, text):
@@ -176,11 +224,12 @@ class Compiler:
         elif name == "RUNTEST":
             self.runtest(words)
         elif name == "FREQUENCY" and not words:
-            return
+            self.frequency_limit = None
         elif name == "FREQUENCY" and len(words) == 2 and words[1] == "HZ" and REAL.fullmatch(words[0]):
             limit = Decimal(words[0])
             if not self.tck_hz or not 0 < self.tck_hz <= limit:
                 raise ValueError("supply --tck-hz at or below the SVF frequency limit")
+            self.frequency_limit = limit
         else:
             raise ValueError(f"unsupported or invalid {name} command")
 
@@ -210,6 +259,9 @@ def main():
                     compiler.command(statement.strip())
                 except (ValueError, ArithmeticError) as error:
                     raise ValueError(f"statement {index}: {error}") from error
+                for warning in compiler.warnings:
+                    print(f"statement {index}: warning: {warning}", file=sys.stderr)
+                compiler.warnings.clear()
         lines = ["JTAG_CLOCK_PLAN_1", *(f"{n} {m} {d} {x}" for n, m, d, x in compiler.records)]
         args.output.write_text("\n".join(lines) + "\n", encoding="ascii")
     except (OSError, ValueError) as error:
