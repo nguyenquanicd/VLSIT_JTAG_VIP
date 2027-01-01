@@ -26,7 +26,8 @@ def extract(source, work, packages, generics):
             expr = f"integer'image({name}'{key})"
         elif k in {"INSTRUCTION_OPCODE","BOUNDARY_REGISTER","INSTRUCTION_CAPTURE",
                    "INSTRUCTION_DISABLE","INSTRUCTION_GUARD","INSTRUCTION_PRIVATE",
-                   "IDCODE_REGISTER","USERCODE_REGISTER","REGISTER_ACCESS","PIN_MAP"}:
+                   "IDCODE_REGISTER","USERCODE_REGISTER","REGISTER_ACCESS","PIN_MAP",
+                   "COMPLIANCE_PATTERNS"}:
             expr = f"{name}'{key}"
         else:
             continue

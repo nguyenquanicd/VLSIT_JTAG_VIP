@@ -129,3 +129,7 @@ Added core-side INTEST data and single-step timing, RUNBIST execution and retain
 ## BSDL KEEPER disable mode
 
 Preserve the last known resolved pad value with weak drive in TAP maps and generated board wrappers. See [KEEPER](spec/bsdl_keeper.md).
+
+## BSDL compliance pins
+
+Decode compliance patterns and qualify TAP and generated pad-bank participation from board pins. See [compliance patterns](spec/compliance_patterns.md).

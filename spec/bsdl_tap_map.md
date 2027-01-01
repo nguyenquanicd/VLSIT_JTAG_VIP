@@ -30,6 +30,8 @@ During a functional capture, compare the associated functional enable signals af
 
 In a controller boundary-vector command, reuse a local enable-cell index for pads sharing a control. All logical enables in a vector must encode the same physical bit after polarity conversion. The controller rejects conflicts before pulsing TCK. Each pad's returned enable is decoded with its own polarity. Value cells remain unique and cannot overlap a control cell.
 
+See [compliance pins](compliance_patterns.md) for BSDL parts that require pin qualification.
+
 See [INTEST and RUNBIST](internal_test.md) for core-side test modes. Runtime qualification is deferred.
 
 [Texas Instruments Testability Primer, boundary-register description](https://www.ti.com/lit/an/ssya002d/ssya002d.pdf#page=58)

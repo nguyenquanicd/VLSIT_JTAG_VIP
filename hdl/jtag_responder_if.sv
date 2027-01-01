@@ -37,12 +37,44 @@ package jtag_responder_pkg;
   endclass
 endpackage
 
-interface jtag_responder_if #(parameter int PADS=1) (
+interface jtag_responder_if #(parameter int PADS=1, COMPLIANCE_PINS=1) (
   input logic clk,rst_n,
   input logic tck,tms,tdi,trst_n,output logic tdo,tdo_oe
 );
   timeunit 1ns; timeprecision 1ps;
   import jtag_responder_pkg::*;
+  // Compliance pins are separate from pads named in the boundary register.
+  typedef logic [COMPLIANCE_PINS-1:0] compliance_pattern_t;
+  wire [COMPLIANCE_PINS-1:0] compliance_sample;
+  compliance_pattern_t compliance_patterns[$];
+  bit compliance_active;
+  logic scan_tdo_oe;
+
+  function automatic bit configure_compliance(input compliance_pattern_t patterns[$]);
+    if(running || COMPLIANCE_PINS<1) return 0;
+    foreach(patterns[i])
+      for(int pin=0;pin<COMPLIANCE_PINS;pin++)
+        if(patterns[i][pin]===1'bz) return 0;
+    compliance_patterns=patterns;
+    return 1;
+  endfunction
+
+  function automatic bit matches_compliance(input compliance_pattern_t sample);
+    if(!compliance_patterns.size()) return 1;
+    foreach(compliance_patterns[i]) begin
+      bit match;
+      match=1;
+      for(int pin=0;pin<COMPLIANCE_PINS;pin++)
+        if(compliance_patterns[i][pin]!==1'bx &&
+           compliance_patterns[i][pin]!==sample[pin]) match=0;
+      if(match) return 1;
+    end
+    return 0;
+  endfunction
+
+  always_comb compliance_active=matches_compliance(compliance_sample);
+  assign tdo_oe=compliance_active && scan_tdo_oe;
+
   mailbox #(packet) requests=new();
   mailbox #(packet) replies=new();
   bit blocking_reply=0;
@@ -149,12 +181,12 @@ interface jtag_responder_if #(parameter int PADS=1) (
   int unsigned intest_ticks,intest_remaining,bist_ticks,bist_elapsed,bist_width;
   bit intest_hold_outputs,bist_hold_outputs,bist_boundary_result;
   bit intest_step,bist_start,bist_step,bist_done;
-  wire intest_active=(boundary_mode==INTEST);
-  wire bist_active=(boundary_mode==RUNBIST);
+  wire intest_active=compliance_active && boundary_mode==INTEST;
+  wire bist_active=compliance_active && boundary_mode==RUNBIST;
   logic [PADS-1:0] bist_fixed_inputs;
   logic [PADS-1:0] core_input_value;
   ir_words_t bist_pending,bist_default,bist_work,bist_result;
-  wire test_drive=(boundary_mode==EXTEST || boundary_mode==CLAMP ||
+  wire test_drive=compliance_active && (boundary_mode==EXTEST || boundary_mode==CLAMP ||
                    (intest_active && intest_hold_outputs) || (bist_active && bist_hold_outputs));
   boundary_cell_t mapped_cells[$];
   boundary_pad_t mapped_pads[$];
@@ -174,7 +206,8 @@ interface jtag_responder_if #(parameter int PADS=1) (
     pad_value=functional_value;
     pad_oe=functional_oe;
     pad_weak='z;
-    if(boundary_mode==HIGHZ || ((intest_active || bist_active) && !test_drive))
+    if(compliance_active && (boundary_mode==HIGHZ ||
+       ((intest_active || bist_active) && !test_drive)))
       pad_oe='0;
     else if(test_drive) begin
       if(!mapped_cells.size()) begin
@@ -421,7 +454,7 @@ interface jtag_responder_if #(parameter int PADS=1) (
     return 1;
   endfunction
   task automatic idle();
-    tdo=0; tdo_oe=0; state=0;
+    tdo=0; scan_tdo_oe=0; state=0;
     reset_boundary();
     if(ir_bits<2) $fatal(1,"JTAG IR width");
     restore_registers(); select_ir(reset_ir());
@@ -510,8 +543,8 @@ interface jtag_responder_if #(parameter int PADS=1) (
         bist_done=1;
       end
       intest_step=0; bist_start=0; bist_step=0;
-      tdo_oe=state==4 || state==11;
-      tdo=tdo_oe?scan[head]:0;
+      scan_tdo_oe=state==4 || state==11;
+      tdo=scan_tdo_oe?scan[head]:0;
       if(state==0) begin
         reset_boundary();
         select_ir(reset_ir());
@@ -555,7 +588,17 @@ interface jtag_responder_if #(parameter int PADS=1) (
     forever begin
       wait(rst_n===1);
       fork
-        begin forever respond(); end
+        begin
+          forever begin
+            wait(compliance_active);
+            fork
+              begin forever respond(); end
+              wait(!compliance_active);
+            join_any
+            disable fork;
+            idle();
+          end
+        end
         wait(rst_n!==1);
       join_any
       disable fork;

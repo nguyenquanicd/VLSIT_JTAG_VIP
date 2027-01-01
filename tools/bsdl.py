@@ -32,13 +32,36 @@ def pad_bank(result, unknown="0"):
     pins=list(dict.fromkeys(v[1].upper() for _,v in sorted(cells.items()) if v[1]!="*"))
     if not pins:
         raise ValueError("No parallel pins")
-    n=len(pins)
-    lines=["module bsdl_pad_bank(input logic tck,trst_n,cap,shift,update,extest,tdi,",
-           f" input logic [{n-1}:0] pad_in,core_out,core_oe,",
-           f" output logic [{n-1}:0] pad_out,pad_oe,core_in,output wire tdo);",
-           f" logic [{count-1}:0] sr,latched,sample;",
-           " assign tdo=sr[0];"," always_comb begin",
-           "   pad_out=core_out; pad_oe=core_oe; core_in=pad_in; sample='0;"]
+    n = len(pins)
+    compliance = result.get("compliance")
+    compliance_ports, compliance_logic, comments = [], [], []
+    if compliance:
+        width = len(compliance["ports"])
+        terms = []
+        for pattern in compliance["patterns"]:
+            mask = "".join("0" if bit == "X" else "1" for bit in pattern)
+            value = pattern.replace("X", "0")
+            terms.append(f"((compliance_sample & {width}'b{mask}) === {width}'b{value})")
+        compliance_ports = [f" input logic [{width-1}:0] compliance_sample,"]
+        compliance_logic = [" wire compliance_active=" + " || ".join(terms) + ";"]
+        comments = ["// Compliance pin order, MSB first: " + ", ".join(compliance["ports"])]
+    boundary_drive = "extest && compliance_active" if compliance else "extest"
+    clock_reset = "bank_rst_n" if compliance else "trst_n"
+    lines = comments + [
+        "module bsdl_pad_bank(input logic tck,trst_n,cap,shift,update,extest,tdi,",
+        *compliance_ports,
+        f" input logic [{n-1}:0] pad_in,core_out,core_oe,",
+        f" output logic [{n-1}:0] pad_out,pad_oe,core_in,output wire tdo);",
+        f" logic [{count-1}:0] sr,latched,sample;",
+        *compliance_logic,
+    ]
+    if compliance:
+        lines += [" wire bank_rst_n=trst_n && compliance_active;",
+                  " assign tdo=compliance_active?sr[0]:1'bz;"]
+    else:
+        lines.append(" assign tdo=sr[0];")
+    lines += [" always_comb begin",
+              "   pad_out=core_out; pad_oe=core_oe; core_in=pad_in; sample='0;"]
     if unknown not in ("0","1","x"):
         raise ValueError("Unknown reset policy")
     safe=[unknown]*count
@@ -64,7 +87,7 @@ def pad_bank(result, unknown="0"):
         if kind in ("INPUT", "OBSERVE_ONLY", "CLOCK", "BIDIR_IN", "BIDIR"):
             lines.append(f"   sample[{i}]=pad_in[{j}];")
             if kind in ("INPUT", "BIDIR_IN", "BIDIR"):
-                lines.append(f"   if(extest) core_in[{j}]=latched[{i}];")
+                lines.append(f"   if({boundary_drive}) core_in[{j}]=latched[{i}];")
         if kind in CONTROLLED_OUTPUTS:
             if kind!="BIDIR":
                 lines.append(f"   sample[{i}]=core_out[{j}];")
@@ -79,22 +102,24 @@ def pad_bank(result, unknown="0"):
             if len(opts) == 3 and opts[2] in ("0", "1"):
                 value=f"({enable}?latched[{i}]:1'b{opts[2]})"
                 enable="1'b1"
-            lines.append(f"   if(extest) begin pad_out[{j}]={value}; pad_oe[{j}]={enable}; end")
+            lines.append(f"   if({boundary_drive}) begin pad_out[{j}]={value}; pad_oe[{j}]={enable}; end")
         elif kind not in ("INPUT", "OBSERVE_ONLY", "CLOCK", "BIDIR_IN"):
             raise ValueError("Unsupported boundary function "+kind)
-    lines+=[" end"," always_ff @(posedge tck or negedge trst_n)",
+    lines+=[" end",f" always_ff @(posedge tck or negedge {clock_reset})",
             "   if(!trst_n) sr<='0; else if(cap) sr<=sample;",
             f"   else if(shift) sr<=(sr>>1) | ({count}'(tdi)<<{count-1});",
-            " always_ff @(negedge tck or negedge trst_n)",
+            f" always_ff @(negedge tck or negedge {clock_reset})",
             f"   if(!trst_n) latched<={count}'b{''.join(safe)}; else if(update) latched<=sr;",
             "endmodule"]
     # Optional resolved wrapper, with weak drive only when the associated
     # boundary output is disabled. External drivers use the same tri nets.
     lines += [f"module bsdl_board #(parameter logic [{n-1}:0] PULL_UP='0, PULL_DOWN='0)(",
               " input logic tck,trst_n,cap,shift,update,extest,tdi,",
+              *compliance_ports,
               f" input logic [{n-1}:0] core_out,core_oe,",
               f" inout tri [{n-1}:0] pads, output wire [{n-1}:0] core_in,output wire tdo);",
               f" wire [{n-1}:0] pad_out,pad_oe;",
+              *compliance_logic,
               " bsdl_pad_bank bank(.pad_in(pads),.*);",
               f" for(genvar j=0;j<{n};j++) begin : resolve_pad",
               "   assign pads[j]=pad_oe[j]?pad_out[j]:1'bz;",
@@ -113,11 +138,11 @@ def pad_bank(result, unknown="0"):
                     f"   if(trst_n!==1'b1) keeper_last_{index}<=1'bz;",
                     f"   else if(pads[{pin}]===1'b0 || pads[{pin}]===1'b1) keeper_last_{index}<=pads[{pin}];",
                     " end",
-                    f" assign (weak1,weak0) pads[{pin}]=(trst_n===1'b1 && extest && !pad_oe[{pin}])?keeper_last_{index}:1'bz;",
+                    f" assign (weak1,weak0) pads[{pin}]=(trst_n===1'b1 && {boundary_drive} && !pad_oe[{pin}])?keeper_last_{index}:1'bz;",
                 ])
             elif value is not None:
                 pin=pins.index(name.upper())
-                lines.append(f" assign (weak1,weak0) pads[{pin}]=(extest && !pad_oe[{pin}])?1'b{value}:1'bz;")
+                lines.append(f" assign (weak1,weak0) pads[{pin}]=({boundary_drive} && !pad_oe[{pin}])?1'b{value}:1'bz;")
     lines.append("endmodule")
     return "\n".join(lines)
 
@@ -203,7 +228,31 @@ def tap_map(result, unknown="0"):
               "    " + queue(pad_items) + ",",
               "    " + queue("1'b" + bit for bit in reset) + "))",
               '  $fatal(1, "Invalid BSDL boundary layout");']
+    compliance = result.get("compliance")
+    if compliance:
+        width = len(compliance["ports"])
+        lines.append(f"// Set COMPLIANCE_PINS={width}. Connect compliance_sample MSB first.")
+        lines.append("// Compliance pin order: " + ", ".join(compliance["ports"]))
+        patterns = queue(f"{width}'b{pattern.lower()}" for pattern in compliance["patterns"])
+        lines.append(f"if (!tap.configure_compliance({patterns}))")
+        lines.append('  $fatal(1, "Invalid BSDL compliance pattern");')
     return "\n".join(lines)
+
+
+def compliance_pattern(value):
+    """Decode the ordered port list and alternative IEEE 1149.1 patterns."""
+    match = re.fullmatch(r"\s*\((.+)\)\s*\(([^()]*)\)\s*", value, re.S)
+    if not match:
+        raise ValueError("Invalid COMPLIANCE_PATTERNS attribute")
+    ports = [re.sub(r"\s+", "", port.upper()) for port in match[1].split(",")]
+    patterns = [pattern.strip().upper() for pattern in match[2].split(",")]
+    if (len(set(ports)) != len(ports)
+            or any(not re.fullmatch(r"[A-Z][A-Z0-9_]*(?:\([0-9]+\))?", port)
+                   for port in ports)
+            or any(len(pattern) != len(ports) or not re.fullmatch("[01X]+", pattern)
+                   for pattern in patterns)):
+        raise ValueError("Invalid compliance pin list or pattern width")
+    return {"ports": ports, "patterns": patterns}
 
 
 def parse(text):
@@ -217,6 +266,8 @@ def parse(text):
         r'constant\s+(\w+)\s*:[^;]+?:=\s*([^;]+);',s,re.I)}
     for key,value in re.findall(r'attribute\s+(\w+)\s+of\s+\w+\s*:\s*entity\s+is\s+([^;]+);',s,re.I):
         attrs[key.upper()]=expand(value,constants)
+    if "COMPLIANCE_PATTERNS" in attrs:
+        result["compliance"] = compliance_pattern(attrs["COMPLIANCE_PATTERNS"])
     if "INSTRUCTION_LENGTH" not in attrs:
         raise ValueError("INSTRUCTION_LENGTH missing")
     result["ir_bits"]=int(attrs["INSTRUCTION_LENGTH"])
