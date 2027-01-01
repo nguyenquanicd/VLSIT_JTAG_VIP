@@ -1,5 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
 
+// Plan records are an exact count of identical TMS, TDI and TDO compare cycles.
+task automatic replay_svf_plan(input string path,input int unsigned max_tck,
+    output int unsigned executed,mismatches,first_mismatch_tck,output int unsigned status);
+  typedef struct packed {
+    int unsigned cycles;
+    bit tms,tdi;
+    bit [1:0] expected;
+  } record_t;
+  record_t records[$];
+  int file_handle,fields;
+  string signature;
+  longint unsigned cycles,tms_value,tdi_value,expected,total;
+  bit invalid,completed;
+  executed=0; mismatches=0; first_mismatch_tck=0; status=1;
+  if(!max_tck || max_tck>32'h7fffffff) return;
+  file_handle=$fopen(path,"r");
+  if(!file_handle) return;
+  invalid=$fscanf(file_handle,"%s",signature)!=1 || signature!="JTAG_CLOCK_PLAN_1";
+  total=0;
+  while(!invalid && !$feof(file_handle)) begin
+    fields=$fscanf(file_handle,"%d %d %d %d",cycles,tms_value,tdi_value,expected);
+    if(fields==-1 && $feof(file_handle)) break;
+    if(fields!=4 || $isunknown({cycles,tms_value,tdi_value,expected}) ||
+       !cycles || cycles>max_tck-total || tms_value>1 || tdi_value>1 || expected>2) begin
+      invalid=1;
+    end else begin
+      total+=cycles;
+      records.push_back('{int'(cycles),tms_value[0],tdi_value[0],expected[1:0]});
+    end
+  end
+  $fclose(file_handle);
+  if(invalid || !records.size()) return;
+  if(rst_n!==1'b1) begin status=4; return; end
+
+  tap_ready=0;
+  completed=0;
+  fork
+    begin
+      fork
+        begin
+          foreach(records[i]) begin
+            repeat(records[i].cycles) begin
+              pulse(records[i].tms,records[i].tdi);
+              executed++;
+              if(records[i].expected!=2 && captured!==records[i].expected[0]) begin
+                mismatches++;
+                if(!first_mismatch_tck) first_mismatch_tck=executed;
+              end
+            end
+          end
+          completed=1;
+        end
+        wait(rst_n!==1'b1);
+      join_any
+      disable fork;
+    end
+  join
+  if(!completed || rst_n!==1'b1) begin
+    idle();
+    status=4;
+  end else status=mismatches?2:0;
+endtask
+
 
 task automatic transfer_block(
   input int unsigned ir, bit_count, raw_path, pause_cycles, idle_cycles, force_reset,

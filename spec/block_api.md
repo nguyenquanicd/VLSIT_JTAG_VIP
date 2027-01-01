@@ -6,6 +6,8 @@ Create a jtag_seq and assign transaction = jtag_item::type_id::create("request")
 
 Pack scans LSB first across 32-bit words. Raw mode consumes the masks queue as TMS. Responses pack TDO. Raw paths invalidate the remembered TAP position. A later managed scan resets the TAP.
 
+Use [SVF replay](svf_replay.md) for a file-driven sequence of scans, TAP transitions, TCK dwell and masked TDO comparisons.
+
 | Transaction field | Initial value |
 |---|---|
 | opt_ir | 0 |
