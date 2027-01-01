@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package jtag_responder_pkg;
   timeunit 1ns; timeprecision 1ps;
+  typedef enum {CAP_ZERO,CAP_ONE,CAP_UNKNOWN,CAP_UPDATE,
+                CAP_PIN,CAP_CORE,CAP_ENABLE} boundary_capture_t;
+  typedef struct packed {
+    boundary_capture_t source;
+    int pad;
+    bit invert;
+  } boundary_cell_t;
+  typedef enum {DISABLE_Z,DISABLE_ZERO,DISABLE_ONE,
+                DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE} boundary_disable_t;
+  typedef struct packed {
+    int value_cell,control_cell;
+    bit disable_value;
+    boundary_disable_t disabled;
+  } boundary_pad_t;
+
   class packet;
     longint unsigned ticket;
     int unsigned epoch;
@@ -129,19 +144,117 @@ interface jtag_responder_if #(parameter int PADS=1) (
   typedef enum {FUNCTIONAL,SAMPLE_PRELOAD,EXTEST,HIGHZ,CLAMP} boundary_mode_t;
   boundary_mode_t boundary_ops[string],boundary_mode=FUNCTIONAL;
   wire test_drive=(boundary_mode==EXTEST || boundary_mode==CLAMP);
-  wire [PADS-1:0] pad_value=test_drive?boundary_latch[PADS-1:0]:functional_value;
-  wire [PADS-1:0] pad_oe=boundary_mode==HIGHZ?'0:
-                          test_drive?boundary_latch[2*PADS-1:PADS]:functional_oe;
+  boundary_cell_t mapped_cells[$];
+  boundary_pad_t mapped_pads[$];
+  logic mapped_reset[$],mapped_update[$];
+  logic [PADS-1:0] pad_value,pad_oe,pad_weak;
+
+  always_comb begin
+    pad_value=functional_value;
+    pad_oe=functional_oe;
+    pad_weak='z;
+    if(boundary_mode==HIGHZ) pad_oe='0;
+    else if(test_drive) begin
+      if(!mapped_cells.size()) begin
+        pad_value=boundary_latch[PADS-1:0];
+        pad_oe=boundary_latch[2*PADS-1:PADS];
+      end else for(int p=0;p<PADS;p++) begin
+        boundary_pad_t pin_map;
+        logic enabled;
+        pin_map=mapped_pads[p];
+        if(pin_map.value_cell>=0) begin
+          enabled=1;
+          if(pin_map.control_cell>=0)
+            enabled=mapped_update[pin_map.control_cell]!=pin_map.disable_value;
+          pad_value[p]=mapped_update[pin_map.value_cell];
+          case(pin_map.disabled)
+            DISABLE_ZERO,DISABLE_ONE: begin
+              pad_value[p]=enabled?pad_value[p]:(pin_map.disabled==DISABLE_ONE);
+              pad_oe[p]=1;
+            end
+            DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE: begin
+              pad_weak[p]=enabled?1'bz:(pin_map.disabled==DISABLE_WEAK_ONE);
+              pad_oe[p]=enabled;
+            end
+            default: pad_oe[p]=enabled;
+          endcase
+        end
+      end
+    end
+  end
+
+  function automatic bit configure_boundary_map(input boundary_cell_t cells[$],
+      input boundary_pad_t pads[$],input logic reset_bits[$]);
+    bit drive_used[int],control_used[int];
+    if(running || !cells.size() || cells.size()!=reset_bits.size() ||
+       pads.size()!=PADS) return 0;
+    foreach(cells[i]) begin
+      case(cells[i].source)
+        CAP_PIN,CAP_CORE,CAP_ENABLE:
+          if(cells[i].pad<0 || cells[i].pad>=PADS) return 0;
+        CAP_ZERO,CAP_ONE,CAP_UNKNOWN,CAP_UPDATE: ;
+        default: return 0;
+      endcase
+      if(reset_bits[i]===1'bz) return 0;
+    end
+    foreach(pads[i]) begin
+      int drive,control;
+      drive=pads[i].value_cell; control=pads[i].control_cell;
+      if(drive<-1 || drive>=cells.size() || control<-1 || control>=cells.size() ||
+         !(pads[i].disabled inside {DISABLE_Z,DISABLE_ZERO,DISABLE_ONE,
+                                     DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE})) return 0;
+      if(drive<0 && control>=0) return 0;
+      if(drive>=0) begin
+        if(drive_used.exists(drive)) return 0;
+        drive_used[drive]=1;
+      end
+      if(control>=0) control_used[control]=1;
+    end
+    foreach(drive_used[i]) if(control_used.exists(i)) return 0;
+    mapped_cells=cells; mapped_pads=pads; mapped_reset=reset_bits; mapped_update=reset_bits;
+    return 1;
+  endfunction
+
+  function automatic logic capture_boundary_cell(input int index);
+    boundary_cell_t cell_map;
+    logic value;
+    cell_map=mapped_cells[index];
+    case(cell_map.source)
+      CAP_ZERO: value=0;
+      CAP_ONE: value=1;
+      CAP_UPDATE: value=mapped_update[index];
+      CAP_PIN: value=pad_sample[cell_map.pad];
+      CAP_CORE: value=functional_value[cell_map.pad];
+      CAP_ENABLE: begin
+        logic encoded;
+        if(test_drive && mapped_pads[cell_map.pad].control_cell==index)
+          return mapped_update[index];
+        value=functional_oe[cell_map.pad];
+        encoded=value ^ cell_map.invert;
+        foreach(mapped_pads[p])
+          if(mapped_pads[p].control_cell==index &&
+             (functional_oe[p] ^ mapped_pads[p].disable_value)!==encoded) return 1'bx;
+      end
+      default: value=1'bx;
+    endcase
+    return cell_map.invert?~value:value;
+  endfunction
+
+  function automatic void reset_boundary();
+    boundary_mode=FUNCTIONAL;
+    boundary_latch='0;
+    mapped_update=mapped_reset;
+  endfunction
   initial if(PADS<1 || PADS>1073741823) $fatal(1,"Invalid JTAG boundary size");
 
   function automatic bit configure_boundary(input ir_words_t sample_ir,extest_ir,
-      input ir_words_t highz_ir='{},clamp_ir='{});
+      input ir_words_t highz_ir='{},clamp_ir='{},preload_ir='{});
     boundary_mode_t proposed[string];
-    ir_words_t ops[4];
-    boundary_mode_t modes[4];
+    ir_words_t ops[5];
+    boundary_mode_t modes[5];
     if(running) return 0;
-    ops[0]=sample_ir; ops[1]=extest_ir; ops[2]=highz_ir; ops[3]=clamp_ir;
-    modes='{SAMPLE_PRELOAD,EXTEST,HIGHZ,CLAMP};
+    ops[0]=sample_ir; ops[1]=extest_ir; ops[2]=highz_ir; ops[3]=clamp_ir; ops[4]=preload_ir;
+    modes='{SAMPLE_PRELOAD,EXTEST,HIGHZ,CLAMP,SAMPLE_PRELOAD};
     foreach(ops[i]) begin
       string key;
       if(i>=2 && !ops[i].size()) continue;
@@ -197,7 +310,7 @@ interface jtag_responder_if #(parameter int PADS=1) (
   endfunction
   task automatic idle();
     tdo=0; tdo_oe=0; state=0;
-    boundary_mode=FUNCTIONAL; boundary_latch='0;
+    reset_boundary();
     if(ir_bits<2) $fatal(1,"JTAG IR width");
     restore_registers(); select_ir(reset_ir());
   endtask
@@ -222,7 +335,8 @@ interface jtag_responder_if #(parameter int PADS=1) (
     case(state)
       0: begin restore_registers(); select_ir(reset_ir()); end
       3: begin
-        if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) width=2*PADS;
+        if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST})
+          width=mapped_cells.size()?mapped_cells.size():2*PADS;
         else if(selected_bypass || boundary_mode inside {HIGHZ,CLAMP}) width=1;
         else if(selected_idcode) width=32;
         else if(widths_by_ir.exists(active_key)) width=widths_by_ir[active_key];
@@ -231,7 +345,9 @@ interface jtag_responder_if #(parameter int PADS=1) (
         if(width<=0) $fatal(1,"JTAG DR width");
         scan=new[width]; head=0;
         if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) begin
-          for(int j=0;j<PADS;j++) begin
+          if(mapped_cells.size())
+            foreach(scan[j]) scan[j]=capture_boundary_cell(j);
+          else for(int j=0;j<PADS;j++) begin
             scan[j]=pad_sample[j]; scan[PADS+j]=pad_oe[j];
           end
         end else if(selected_bypass || boundary_mode inside {HIGHZ,CLAMP}) scan[0]=0;
@@ -267,7 +383,7 @@ interface jtag_responder_if #(parameter int PADS=1) (
       tdo_oe=state==4 || state==11;
       tdo=tdo_oe?scan[head]:0;
       if(state==0) begin
-        boundary_mode=FUNCTIONAL; boundary_latch='0;
+        reset_boundary();
         select_ir(reset_ir());
       end
       if(state==8 || state==15) begin
@@ -278,9 +394,13 @@ interface jtag_responder_if #(parameter int PADS=1) (
         q.side=current_ir;
         if(state==15) select_ir(q.data);
         else if(boundary_mode inside {SAMPLE_PRELOAD,EXTEST}) begin
-          logic [2*PADS-1:0] next_latch;
-          foreach(next_latch[i]) next_latch[i]=q.data[i/32][i%32];
-          boundary_latch=next_latch;
+          if(mapped_cells.size())
+            foreach(mapped_update[i]) mapped_update[i]=q.data[i/32][i%32];
+          else begin
+            logic [2*PADS-1:0] next_latch;
+            foreach(next_latch[i]) next_latch[i]=q.data[i/32][i%32];
+            boundary_latch=next_latch;
+          end
         end
         else if(registers.exists(active_key)) begin
           packet value;

@@ -434,7 +434,7 @@ task automatic boundary_vectors_aux(input int unsigned ir_widths[$],pad_counts[$
   pause_plan_t vector_pauses[];
   longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr,aux_bits,aux_ir_bits;
   int unsigned cursor,base,n,cell_base,aux_cursor;
-  int unsigned widths[$],active_widths[$],values[$],controls[$],observations[$];
+  int unsigned widths[$],active_widths[$],values[$],controls[$],observations[$],shared_with[$];
   bit active_low[$];
   bit mapped;
   bit preload[$],active[$],serial[$];
@@ -497,27 +497,31 @@ task automatic boundary_vectors_aux(input int unsigned ir_widths[$],pad_counts[$
      (enable_active_low.size() && enable_active_low.size()!=total_pads))) return;
   base=0;
   foreach(pad_counts[i]) begin
-    bit occupied[int unsigned],observed[int unsigned];
+    bit drives[int unsigned],observed[int unsigned];
+    int unsigned control_owner[int unsigned];
     for(int j=0;j<pad_counts[i];j++) begin
-      int unsigned v,e,sense_cell;
+      int unsigned v,e,sense_cell,anchor;
+      anchor=NO_CELL;
       v=mapped?value_cells[base+j]:j;
       e=mapped?enable_cells[base+j]:j+pad_counts[i];
       sense_cell=observe_cells.size()?observe_cells[base+j]:v;
       if($isunknown({v,e,sense_cell}) ||
          (v==NO_CELL && (e!=NO_CELL || sense_cell==NO_CELL))) return;
       if(v!=NO_CELL) begin
-        if(v>=widths[i] || occupied.exists(v)) return;
-        occupied[v]=1;
+        if(v>=widths[i] || drives.exists(v) || control_owner.exists(v)) return;
+        drives[v]=1;
       end
       if(e!=NO_CELL) begin
-        if(e>=widths[i] || occupied.exists(e)) return;
-        occupied[e]=1;
+        if(e>=widths[i] || drives.exists(e)) return;
+        if(control_owner.exists(e)) anchor=control_owner[e];
+        else control_owner[e]=base+j;
       end else if(enable_active_low.size() && enable_active_low[base+j]) return;
       if(sense_cell!=NO_CELL) begin
         if(sense_cell>=widths[i] || observed.exists(sense_cell)) return;
         observed[sense_cell]=1;
       end
       values.push_back(v); controls.push_back(e); observations.push_back(sense_cell);
+      shared_with.push_back(anchor);
       active_low.push_back(enable_active_low.size()?enable_active_low[base+j]:0);
     end
     base+=pad_counts[i];
@@ -528,6 +532,16 @@ task automatic boundary_vectors_aux(input int unsigned ir_widths[$],pad_counts[$
       int unsigned at;
       at=f*total_pads+i;
       if(enables[at]!=(values[i]!=NO_CELL) || (values[i]==NO_CELL && drive[at])) return;
+    end
+  end
+  foreach(shared_with[i]) if(shared_with[i]!=NO_CELL) begin
+    int unsigned anchor;
+    anchor=shared_with[i];
+    for(int f=0;f<settle.size();f++) begin
+      int unsigned offset;
+      offset=f*total_pads;
+      if((enables[offset+i] ^ active_low[i]) !=
+         (enables[offset+anchor] ^ active_low[anchor])) return;
     end
   end
   cursor=0; base=0; aux_cursor=0;

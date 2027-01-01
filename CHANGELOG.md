@@ -117,3 +117,7 @@ See [Support fixed-direction pads in mapped boundary scan vectors](spec/fixed_pa
 ## Auxiliary DR scans during boundary vectors
 
 See [Auxiliary DR scans during JTAG boundary vectors](spec/boundary_aux_dr.md). Runtime qualification remains NOT_RUN.
+
+## BSDL-mapped TAP boundary scans
+
+Added explicit responder cell layout, shared controls, digital disable results and separate SAMPLE and PRELOAD opcodes. The controller now validates and drives shared control cells in mapped vectors. [Integration](spec/bsdl_tap_map.md). Runtime qualification deferred.

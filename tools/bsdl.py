@@ -1,5 +1,7 @@
 """Extract common TAP attributes from one BSDL entity."""
-import json,re,sys
+import argparse
+import json
+import re
 from pathlib import Path
 def expand(value, constants, stack=()):
     parts=[]
@@ -106,6 +108,89 @@ def pad_bank(result, unknown="0"):
     return "\n".join(lines)
 
 
+def tap_map(result, unknown="0"):
+    """Emit queues for jtag_responder_if.configure_boundary_map()."""
+    cells = {int(index): fields for index, fields in result["cells"].items()}
+    count = int(result["attributes"].get("BOUNDARY_LENGTH", len(cells)))
+    if count <= 0 or set(cells) != set(range(count)):
+        raise ValueError("Missing or noncontiguous boundary cells")
+    if unknown not in {"0", "1", "x"}:
+        raise ValueError("Invalid unknown safe-bit policy")
+    pins = list(dict.fromkeys(fields[1].upper() for _, fields in sorted(cells.items())
+                              if fields[1] != "*"))
+    if not pins:
+        raise ValueError("No parallel pins")
+    pin_index = {name: index for index, name in enumerate(pins)}
+    capture = [("CAP_UNKNOWN", -1, "0")] * count
+    reset = [unknown] * count
+    pads = [(-1, -1, "0", "DISABLE_Z")] * len(pins)
+    control_pads = {}
+    disabled_modes = {
+        "Z": "DISABLE_Z", "0": "DISABLE_ZERO", "1": "DISABLE_ONE",
+        "PULL0": "DISABLE_WEAK_ZERO", "WEAK0": "DISABLE_WEAK_ZERO",
+        "PULL1": "DISABLE_WEAK_ONE", "WEAK1": "DISABLE_WEAK_ONE",
+    }
+
+    for index, (_, name, function, safe, *options) in sorted(cells.items()):
+        function = function.upper()
+        if safe.upper() not in {"0", "1", "X"}:
+            raise ValueError(f"Invalid safe bit for cell {index}")
+        if safe in {"0", "1"}:
+            reset[index] = safe
+        if function in {"CONTROL", "CONTROLR", "INTERNAL"}:
+            capture[index] = ("CAP_UPDATE", -1, "0")
+            continue
+        pad = pin_index.get(name.upper())
+        if pad is None:
+            raise ValueError(f"Cell {index} requires a named pin")
+        if function in {"INPUT", "OBSERVE_ONLY", "CLOCK", "BIDIR_IN", "BIDIR"}:
+            capture[index] = ("CAP_PIN", pad, "0")
+        elif function in {"OUTPUT2", "OUTPUT3", "BIDIR_OUT"}:
+            capture[index] = ("CAP_CORE", pad, "0")
+        else:
+            raise ValueError(f"Unsupported boundary function {function} in cell {index}")
+
+        if function not in {"OUTPUT2", "OUTPUT3", "BIDIR", "BIDIR_OUT"}:
+            continue
+        if pads[pad][0] >= 0:
+            raise ValueError(f"Multiple output cells for {name}")
+        if function == "OUTPUT2" and not options:
+            pads[pad] = (index, -1, "0", "DISABLE_Z")
+            continue
+        if len(options) != 3:
+            raise ValueError(f"Missing or invalid control descriptor for cell {index}")
+        control = int(options[0])
+        polarity, disable = options[1], disabled_modes.get(options[2].upper())
+        if (control not in cells or cells[control][2].upper() not in {"CONTROL", "CONTROLR"}
+                or polarity not in {"0", "1"} or disable is None):
+            raise ValueError(f"Invalid control cell or disable result for cell {index}")
+        pads[pad] = (index, control, polarity, disable)
+        control_pads.setdefault(control, []).append((pad, polarity))
+
+    for control, users in control_pads.items():
+        pad, polarity = users[0]
+        capture[control] = ("CAP_ENABLE", pad, polarity)
+        polarities = {polarity for _, polarity in users}
+        if cells[control][3].upper() == "X" and len(polarities) == 1:
+            reset[control] = next(iter(polarities))
+
+    def queue(items):
+        return "'{" + ", ".join(items) + "}"
+
+    capture_items = (f"'{{{source}, {pad}, 1'b{invert}}}"
+                     for source, pad, invert in capture)
+    pad_items = (f"'{{{value}, {control}, 1'b{polarity}, {mode}}}"
+                 for value, control, polarity, mode in pads)
+    lines = ["// Pad index order"] + [f"// {i}: {pin}" for i, pin in enumerate(pins)]
+    lines += ["// Import jtag_responder_pkg::* and replace tap with the responder instance.",
+              "if (!tap.configure_boundary_map(",
+              "    " + queue(capture_items) + ",",
+              "    " + queue(pad_items) + ",",
+              "    " + queue("1'b" + bit for bit in reset) + "))",
+              '  $fatal(1, "Invalid BSDL boundary layout");']
+    return "\n".join(lines)
+
+
 def parse(text):
     s=re.sub(r'--[^\n]*','',text)
     entity=re.search(r'\bentity\s+(\w+)\s+is\b',s,re.I)
@@ -125,6 +210,19 @@ def parse(text):
     result["cells"]={n:[v.strip() for v in b.split(",")] for n,b in
         re.findall(r'(\d+)\s*\(((?:[^()]|\([^()]*\))*)\)',attrs.get("BOUNDARY_REGISTER",""))}
     return result
-if __name__=="__main__":
-    parsed=parse(Path(sys.argv[1]).read_text(encoding="utf8"))
-    print(pad_bank(parsed,"x" if "--preserve-x" in sys.argv else "0") if "--sv" in sys.argv else json.dumps(parsed,indent=2))
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sv", action="store_true")
+    mode.add_argument("--tap-map", action="store_true")
+    parser.add_argument("--preserve-x", action="store_true")
+    args = parser.parse_args()
+    parsed = parse(args.source.read_text(encoding="utf8"))
+    unknown = "x" if args.preserve_x else "0"
+    if args.tap_map:
+        print(tap_map(parsed, unknown))
+    elif args.sv:
+        print(pad_bank(parsed, unknown))
+    else:
+        print(json.dumps(parsed, indent=2))

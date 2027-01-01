@@ -18,6 +18,7 @@ Use jtag_responder_if #(PADS) and connect the functional data, output enables an
       $fatal(1,"Invalid boundary opcodes");
     tap.serve();
   end
+```
 
 ## Instruction mapping
 
@@ -37,7 +38,7 @@ Capture-DR samples resolved pad levels in the low half and effective output enab
 
 Use jtag_typed_responder #(40) with a matching virtual jtag_responder_if #(40) config_db entry for this example. The existing jtag_responder factory name retains the default specialization. Start either direct serve() or the UVM peer.
 
-This is a compact two-bit-per-pad mapping. Adapt board-specific BSDL cell ordering, polarity and unsupported cell functions externally. The standalone jtag_boundary_bank remains available for externally decoded TAP controls. Runtime qualification remains NOT_RUN.
+This example uses the compact two-bit-per-pad mapping. Use the [BSDL-mapped TAP responder](bsdl_tap_map.md) for explicit cell positions, control polarity and shared output controls. The standalone jtag_boundary_bank remains available for externally decoded TAP controls. Runtime qualification remains NOT_RUN.
 
 ## Mixed TAP controller
 
