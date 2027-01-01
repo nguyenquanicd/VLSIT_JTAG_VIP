@@ -9,6 +9,11 @@ interface jtag_if(input logic clk, rst_n);
   logic trst_drive=1;
   tri trst_n;
   assign trst_n=trst_drive;
+  tri [31:0] svf_pins;
+  bit [31:0] svf_pio_enable,svf_pio_high;
+  for(genvar pin=0;pin<32;pin++) begin : gen_svf_pio
+    assign svf_pins[pin]=svf_pio_enable[pin]?svf_pio_high[pin]:1'bz;
+  end
   modport peer(input trst_n, tck, tms, tdi, output tdo);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
@@ -19,6 +24,7 @@ interface jtag_if(input logic clk, rst_n);
   endtask
   task automatic idle();
     trst_drive=1; tck='0; tms=1; tdi='0; tap_ready=0;
+    svf_pio_enable=0; svf_pio_high=0;
   endtask
   task automatic transfer(
     input bit [31:0] data,

@@ -27,16 +27,22 @@ class jtag_svf_plan_cmd extends jtag_service_item;
   string p_path;
   int unsigned p_max_tck=1_000_000;
   int unsigned p_executed,p_mismatches,p_first_mismatch_tck;
+  int unsigned p_pio_vectors,p_first_mismatch_vector;
+  longint unsigned p_pio_mismatches;
   `uvm_object_utils_begin(jtag_svf_plan_cmd)
     `uvm_field_string(p_path,UVM_DEFAULT)
     `uvm_field_int(p_max_tck,UVM_DEFAULT)
     `uvm_field_int(p_executed,UVM_DEFAULT)
     `uvm_field_int(p_mismatches,UVM_DEFAULT)
     `uvm_field_int(p_first_mismatch_tck,UVM_DEFAULT)
+    `uvm_field_int(p_pio_vectors,UVM_DEFAULT)
+    `uvm_field_int(p_pio_mismatches,UVM_DEFAULT)
+    `uvm_field_int(p_first_mismatch_vector,UVM_DEFAULT)
   `uvm_object_utils_end
   function new(string name="jtag_svf_plan_cmd"); super.new(name); endfunction
   virtual task execute(virtual jtag_if bus);
-    bus.replay_svf_plan(p_path,p_max_tck,p_executed,p_mismatches,p_first_mismatch_tck,status);
+    bus.replay_svf_plan_with_pio(p_path,p_max_tck,p_executed,p_mismatches,p_first_mismatch_tck,
+                                p_pio_vectors,p_pio_mismatches,p_first_mismatch_vector,status);
   endtask
 endclass
 typedef jtag_service_seq #(jtag_svf_plan_cmd) jtag_svf_plan_seq;

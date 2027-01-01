@@ -30,6 +30,7 @@ STABLE = {"RESET", "IDLE", "DRPAUSE", "IRPAUSE"}
 SCAN_FIELD = re.compile(r"\s*(TDI|TDO|MASK|SMASK)\s*\(([0-9A-F\s]+)\)")
 REAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?")
 TRST_MODE = {"ON": 0, "OFF": 1, "Z": 2}
+PIO_RECORD = 0xffffffff
 
 
 @dataclass
@@ -42,7 +43,7 @@ class Scan:
 
 
 class Compiler:
-    def __init__(self, max_tck, tck_hz):
+    def __init__(self, max_tck, tck_hz, pio_pins=None):
         self.max_tck = max_tck
         self.tck_hz = tck_hz
         self.frequency_limit = None
@@ -51,6 +52,9 @@ class Compiler:
         self.warnings = []
         self.trst_mode = None
         self.trst_records = 0
+        self.pio_records = 0
+        self.pio_pins = pio_pins or {}
+        self.pio_map = []
         self.tap_commands_started = False
         self.state = "RESET"
         self.scan_fields = {name: Scan() for name in ("SIR", "SDR", "HIR", "HDR", "TIR", "TDR")}
@@ -64,7 +68,8 @@ class Compiler:
         if self.clocks + count > self.max_tck:
             raise ValueError("clock plan exceeds --max-tck")
         self.clocks += count
-        if self.records and self.records[-1][1:] == (tms, tdi, expect):
+        if (self.records and 0 < self.records[-1][0] <= self.max_tck
+                and self.records[-1][1:] == (tms, tdi, expect)):
             previous, *_ = self.records.pop()
             count += previous
         self.records.append((count, tms, tdi, expect))
@@ -85,6 +90,52 @@ class Compiler:
         else:
             raise ValueError("expected TRST ON, OFF, Z or ABSENT")
         self.trst_mode = mode
+
+    def map_pio(self, args):
+        if self.tap_commands_started or self.pio_map:
+            raise ValueError("place a single PIOMAP before TAP commands")
+        group = re.fullmatch(r"\(([^()]*)\)", args)
+        fields = group[1].split() if group else []
+        if not fields or len(fields) % 2 or len(fields) > 64:
+            raise ValueError("expected PIOMAP with 1 to 32 column and name pairs")
+        pairs = list(zip(fields[::2], fields[1::2]))
+        names = fields[1::2]
+        if len(set(names)) != len(names) or any(name not in self.pio_pins for name in names):
+            raise ValueError("PIOMAP names must be unique and bound with --pio-pin")
+        directions = {"IN", "OUT", "INOUT"}
+        if all(field in directions for field, _ in pairs):
+            self.pio_map = [(self.pio_pins[name], direction) for direction, name in pairs]
+        elif all(field.isdecimal() for field, _ in pairs):
+            columns = sorted((int(column), name) for column, name in pairs)
+            if [column for column, _ in columns] != list(range(1, len(pairs) + 1)):
+                raise ValueError("numeric PIOMAP columns must cover 1 through the vector length")
+            self.pio_map = [(self.pio_pins[name], "INOUT") for _, name in columns]
+        else:
+            raise ValueError("PIOMAP must use directions or numeric columns consistently")
+
+    def pio(self, args):
+        group = re.fullmatch(r"\(([^()]*)\)", args)
+        vector = "".join(group[1].split()) if group else ""
+        if not self.pio_map or len(vector) != len(self.pio_map):
+            raise ValueError("PIO vector width must match a preceding PIOMAP")
+        if self.pio_records >= self.max_tck:
+            raise ValueError("PIO record count exceeds --max-tck")
+        drive = high = detect = unknown = 0
+        for symbol, (slot, direction) in zip(vector, self.pio_map):
+            allowed = {"IN": "HLZ", "OUT": "UDX", "INOUT": "HLZUDX"}[direction]
+            if symbol not in allowed:
+                raise ValueError(f"PIO symbol {symbol} is invalid for {direction} slot {slot}")
+            pin = 1 << slot
+            if symbol in "HL":
+                drive |= pin
+            if symbol in "HU":
+                high |= pin
+            if symbol in "UDX":
+                detect |= pin
+            if symbol == "X":
+                unknown |= pin
+        self.records.append((PIO_RECORD, drive, high, (unknown << 32) | detect))
+        self.pio_records += 1
 
     def path(self, states):
         for state in states:
@@ -250,6 +301,10 @@ class Compiler:
             self.runtest(words)
         elif name == "TRST":
             self.trst(args)
+        elif name == "PIOMAP":
+            self.map_pio(args)
+        elif name == "PIO":
+            self.pio(args)
         elif name == "FREQUENCY" and not words:
             self.frequency_limit = None
         elif name == "FREQUENCY" and len(words) == 2 and words[1] == "HZ" and REAL.fullmatch(words[0]):
@@ -267,6 +322,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--max-tck", type=int, default=1_000_000)
     parser.add_argument("--tck-hz", type=Decimal)
+    parser.add_argument("--pio-pin", metavar="NAME=SLOT", action="append", default=[])
     args = parser.parse_args()
     if not 5 <= args.max_tck <= 0x7fffffff:
         parser.error("--max-tck must be between 5 and 2147483647")
@@ -274,12 +330,21 @@ def main():
         parser.error("--tck-hz must be finite and positive")
     if args.source.resolve() == args.output.resolve():
         parser.error("input and output must be different files")
+    pio_pins = {}
+    for binding in args.pio_pin:
+        match = re.fullmatch(r"([^\s()=;]+)=([0-9]{1,2})", binding.upper())
+        if not match or int(match[2]) >= 32:
+            parser.error("--pio-pin must bind NAME to a slot between 0 and 31")
+        name, slot = match[1], int(match[2])
+        if name in pio_pins or slot in pio_pins.values():
+            parser.error("--pio-pin names and slots must be unique")
+        pio_pins[name] = slot
     try:
         text = re.sub(r"(?m)(?:!|//)[^\n]*", "", args.source.read_text()).upper()
         commands = text.split(";")
         if commands.pop().strip():
             raise ValueError("missing command terminator")
-        compiler = Compiler(args.max_tck, args.tck_hz)
+        compiler = Compiler(args.max_tck, args.tck_hz, pio_pins)
         for index, statement in enumerate(commands, 1):
             if statement.strip():
                 try:
@@ -289,7 +354,8 @@ def main():
                 for warning in compiler.warnings:
                     print(f"statement {index}: warning: {warning}", file=sys.stderr)
                 compiler.warnings.clear()
-        signature = "JTAG_CLOCK_PLAN_2" if compiler.trst_records else "JTAG_CLOCK_PLAN_1"
+        version = 3 if compiler.pio_records else 2 if compiler.trst_records else 1
+        signature = f"JTAG_CLOCK_PLAN_{version}"
         lines = [signature, *(f"{n} {m} {d} {x}" for n, m, d, x in compiler.records)]
         args.output.write_text("\n".join(lines) + "\n", encoding="ascii")
     except (OSError, ValueError) as error:
