@@ -15,7 +15,7 @@ For a trusted BSDL requiring VHDL evaluation, use `tools/bsdl_ghdl.py` with the 
 | Input and observation | Sample resolved input at the specified cell position |
 | Output data | Capture functional output intent, or sample the resolved pad for a combined BIDIR cell |
 | Output without control | Drive the latched value during EXTEST and CLAMP |
-| Output with control | Apply the cell's disable polarity and its Z, 0, 1, weak 0 or weak 1 disable result |
+| Output with control | Apply the cell's disable polarity and its Z, 0, 1, weak 0, weak 1 or [KEEPER](bsdl_keeper.md) disable result |
 | Shared control | Apply one stored control bit to the associated outputs |
 | Internal cell | Capture its update latch |
 

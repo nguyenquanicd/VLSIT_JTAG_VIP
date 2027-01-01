@@ -9,7 +9,7 @@ package jtag_responder_pkg;
     bit invert;
   } boundary_cell_t;
   typedef enum {DISABLE_Z,DISABLE_ZERO,DISABLE_ONE,
-                DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE} boundary_disable_t;
+                DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE,DISABLE_KEEPER} boundary_disable_t;
   typedef struct packed {
     int value_cell,control_cell;
     bit disable_value;
@@ -160,6 +160,15 @@ interface jtag_responder_if #(parameter int PADS=1) (
   boundary_pad_t mapped_pads[$];
   logic mapped_reset[$],mapped_update[$];
   logic [PADS-1:0] pad_value,pad_oe,pad_weak;
+  logic [PADS-1:0] keeper_last='z;
+
+  for(genvar p=0;p<PADS;p++) begin : gen_keeper
+    always @(pad_sample[p] or rst_n or trst_n) begin
+      if(rst_n!==1'b1 || trst_n!==1'b1) keeper_last[p]<=1'bz;
+      else if(pad_sample[p]===1'b0 || pad_sample[p]===1'b1)
+        keeper_last[p]<=pad_sample[p];
+    end
+  end
 
   always_comb begin
     pad_value=functional_value;
@@ -187,6 +196,11 @@ interface jtag_responder_if #(parameter int PADS=1) (
             end
             DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE: begin
               pad_weak[p]=enabled?1'bz:(pin_map.disabled==DISABLE_WEAK_ONE);
+              pad_oe[p]=enabled;
+            end
+            DISABLE_KEEPER: begin
+              if(rst_n===1'b1 && trst_n===1'b1)
+                pad_weak[p]=enabled?1'bz:keeper_last[p];
               pad_oe[p]=enabled;
             end
             default: pad_oe[p]=enabled;
@@ -227,8 +241,9 @@ interface jtag_responder_if #(parameter int PADS=1) (
       drive=pads[i].value_cell; control=pads[i].control_cell;
       if(drive<-1 || drive>=cells.size() || control<-1 || control>=cells.size() ||
          !(pads[i].disabled inside {DISABLE_Z,DISABLE_ZERO,DISABLE_ONE,
-                                     DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE})) return 0;
+                                     DISABLE_WEAK_ZERO,DISABLE_WEAK_ONE,DISABLE_KEEPER})) return 0;
       if(drive<0 && control>=0) return 0;
+      if(pads[i].disabled==DISABLE_KEEPER && control<0) return 0;
       if(drive>=0) begin
         if(drive_used.exists(drive)) return 0;
         drive_used[drive]=1;

@@ -98,10 +98,21 @@ def pad_bank(result, unknown="0"):
               "   assign (weak1,weak0) pads[j]=PULL_UP[j]?1'b1:1'bz;",
               "   assign (weak1,weak0) pads[j]=PULL_DOWN[j]?1'b0:1'bz;",
               " end"]
-    for _,(_,name,kind,_,*opts) in sorted(cells.items()):
+    for index, (_,name,kind,_,*opts) in sorted(cells.items()):
         if kind.upper() in ("OUTPUT3","BIDIR") and len(opts)>2:
-            value={"PULL0":"0","PULL1":"1","WEAK0":"0","WEAK1":"1"}.get(opts[2].upper())
-            if value is not None:
+            result = opts[2].upper()
+            value={"PULL0":"0","PULL1":"1","WEAK0":"0","WEAK1":"1"}.get(result)
+            if result == "KEEPER":
+                pin = pins.index(name.upper())
+                lines.extend([
+                    f" logic keeper_last_{index}=1'bz;",
+                    f" always @(pads[{pin}] or trst_n) begin",
+                    f"   if(trst_n!==1'b1) keeper_last_{index}<=1'bz;",
+                    f"   else if(pads[{pin}]===1'b0 || pads[{pin}]===1'b1) keeper_last_{index}<=pads[{pin}];",
+                    " end",
+                    f" assign (weak1,weak0) pads[{pin}]=(trst_n===1'b1 && extest && !pad_oe[{pin}])?keeper_last_{index}:1'bz;",
+                ])
+            elif value is not None:
                 pin=pins.index(name.upper())
                 lines.append(f" assign (weak1,weak0) pads[{pin}]=(extest && !pad_oe[{pin}])?1'b{value}:1'bz;")
     lines.append("endmodule")
@@ -129,6 +140,7 @@ def tap_map(result, unknown="0"):
         "Z": "DISABLE_Z", "0": "DISABLE_ZERO", "1": "DISABLE_ONE",
         "PULL0": "DISABLE_WEAK_ZERO", "WEAK0": "DISABLE_WEAK_ZERO",
         "PULL1": "DISABLE_WEAK_ONE", "WEAK1": "DISABLE_WEAK_ONE",
+        "KEEPER": "DISABLE_KEEPER",
     }
 
     for index, (_, name, function, safe, *options) in sorted(cells.items()):

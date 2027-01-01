@@ -125,3 +125,7 @@ Added explicit responder cell layout, shared controls, digital disable results a
 ## INTEST and RUNBIST
 
 Added core-side INTEST data and single-step timing, RUNBIST execution and retained result scanning, per-scan controller dwell, and passive Run-Test/Idle counts. [Integration](spec/internal_test.md). Runtime qualification deferred.
+
+## BSDL KEEPER disable mode
+
+Preserve the last known resolved pad value with weak drive in TAP maps and generated board wrappers. See [KEEPER](spec/bsdl_keeper.md).

@@ -2,7 +2,7 @@
 
 ## Usage
 
-Pass --sv to either bsdl.py or bsdl_ghdl.py. Add --preserve-x to keep unknown reset bits. Unspecified control bits default to their disable polarity. Explicit disabled 0/1 values drive the pad. BIDIR captures pad input and uses latched data in EXTEST. Only elaborate trusted VHDL in a dedicated work directory.
+Pass --sv to either bsdl.py or bsdl_ghdl.py. Add --preserve-x to keep unknown reset bits. Unspecified control bits default to their disable polarity. Explicit disabled 0/1 values drive the pad. Use the generated board wrapper for [KEEPER](bsdl_keeper.md) behavior. BIDIR captures pad input and uses latched data in EXTEST. Only elaborate trusted VHDL in a dedicated work directory.
 
 ## Integration
 
