@@ -28,6 +28,48 @@ def resolve_opcode(tap, name, override):
     return override
 
 
+def scan_registers(tap):
+    """Resolve the REGISTER_ACCESS instruction associations for scan planning."""
+    attributes = tap["attributes"]
+    access = attributes.get("REGISTER_ACCESS", "").strip().upper()
+    if not access:
+        return {}
+
+    widths = {"BYPASS": 1, "DEVICE_ID": 32, "BOUNDARY": None}
+    instructions = {}
+    association = re.compile(r"\s*([A-Z]\w*)\s*(?:\[\s*(\d+)\s*\])?\s*\(([^()]+)\)\s*(,|$)")
+    offset = 0
+    while offset < len(access):
+        match = association.match(access, offset)
+        if not match or (match[4] == "," and match.end() == len(access)):
+            raise ValueError("Invalid BSDL REGISTER_ACCESS association")
+        register, length, names, _ = match.groups()
+        size = int(length) if length is not None else widths.get(register)
+        if register == "BOUNDARY":
+            size = int(attributes["BOUNDARY_LENGTH"])
+        if size is None or not 1 <= size <= 0x7fffffff:
+            raise ValueError(f"Invalid REGISTER_ACCESS width for {register}")
+        if register != "BOUNDARY" and register in widths and widths[register] != size:
+            raise ValueError(f"Conflicting REGISTER_ACCESS widths for {register}")
+        if register == "BOUNDARY" and length is not None and int(length) != size:
+            raise ValueError("REGISTER_ACCESS conflicts with BOUNDARY_LENGTH")
+        widths[register] = size
+        for description in names.split(","):
+            instruction = re.fullmatch(
+                r"\s*([A-Z]\w*)(?:\s+CAPTURES\s+([01X]+))?\s*", description
+            )
+            if not instruction:
+                raise ValueError(f"Invalid REGISTER_ACCESS instruction {description.strip()}")
+            name, capture = instruction.groups()
+            if name in instructions:
+                raise ValueError(f"Duplicate REGISTER_ACCESS instruction {name}")
+            if capture is not None and len(capture) != size:
+                raise ValueError(f"REGISTER_ACCESS capture width mismatch for {name}")
+            instructions[name] = (register, size)
+        offset = match.end()
+    return instructions
+
+
 def assemble(entries, base):
     if not isinstance(entries, list) or not entries:
         raise ValueError("Provide a nonempty TAP list")
@@ -40,23 +82,38 @@ def assemble(entries, base):
                 raise ValueError("Invalid IR width")
             plan["ir_widths"].append(width)
             name = entry["instruction"].upper()
+            registers = scan_registers(tap)
             if name == "BYPASS":
+                if registers.get(name, ("BYPASS", 1)) != ("BYPASS", 1):
+                    raise ValueError("REGISTER_ACCESS conflicts with BYPASS")
                 if any(k in entry for k in ("data", "opcode", "dr_bits")):
                     raise ValueError("BYPASS takes no arguments")
                 plan["dr_widths"].append(0)
                 continue
             opcode = resolve_opcode(tap, name, entry.get("opcode"))
+            register, size = registers.get(name, (None, None))
+            mandatory = None
             if name in {"IDCODE", "USERCODE"}:
-                size = 32
-            elif name in {"EXTEST", "SAMPLE", "PRELOAD", "SAMPLE_PRELOAD"}:
-                size = int(tap["attributes"]["BOUNDARY_LENGTH"])
-            else:
-                size = entry["dr_bits"]
+                mandatory = ("DEVICE_ID", 32)
+            elif name in {"EXTEST", "INTEST", "SAMPLE", "PRELOAD", "SAMPLE_PRELOAD"}:
+                mandatory = ("BOUNDARY", int(tap["attributes"]["BOUNDARY_LENGTH"]))
+            elif name in {"CLAMP", "HIGHZ"}:
+                mandatory = ("BYPASS", 1)
+            if mandatory is not None:
+                if register is not None and (register, size) != mandatory:
+                    raise ValueError(f"REGISTER_ACCESS conflicts with {name}")
+                register, size = mandatory
+            elif size is None:
+                size = entry.get("dr_bits")
+                if size is None:
+                    raise ValueError(f"Provide dr_bits or REGISTER_ACCESS for {name}")
             if type(size) is not int or not 1 <= size <= 0x7fffffff:
                 raise ValueError("Invalid DR width")
-            if entry.get("dr_bits", size) != size:
+            configured_width = entry.get("dr_bits", size)
+            if type(configured_width) is not int or configured_width != size:
                 raise ValueError("DR width mismatch")
-            data = entry.get("data", "0" * 32 if name in {"IDCODE", "USERCODE"} else None)
+            default_data = "0" * size if register in {"BYPASS", "DEVICE_ID"} else None
+            data = entry.get("data", default_data)
             if not isinstance(data, str) or len(data) != size or not re.fullmatch("[01]+", data):
                 raise ValueError(f"Supply {size} binary data digits")
             plan["dr_widths"].append(size)

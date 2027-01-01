@@ -50,7 +50,19 @@ Run python tools/bsdl_chain.py board.json to emit the four input queues. Add --s
 ]
 ~~~
 
-The manifest uses MSB-first binary strings. Set opcode when a declaration has wildcards or multiple patterns. Supply data for all selected registers except IDCODE, which defaults to zeros. EXTEST, SAMPLE, PRELOAD and SAMPLE_PRELOAD derive DR size from BOUNDARY_LENGTH. Other named registers require dr_bits. The tool uses the repository's common BSDL attribute parser. Resolve package-dependent descriptions before use. Runtime qualification remains pending.
+The manifest uses MSB-first binary strings. Set opcode when a declaration has wildcards or multiple patterns. IDCODE, USERCODE, CLAMP, HIGHZ and aliases mapped to DEVICE_ID or BYPASS default to zero shift-in data. Supply data for other selected instructions. Use the instruction name BYPASS for automatic all-ones selection. CLAMP, HIGHZ and custom one-bit aliases retain their actual instruction encoding and occupy one DR bit. EXTEST, INTEST, SAMPLE, PRELOAD and SAMPLE_PRELOAD derive scan length from BOUNDARY_LENGTH. The tool uses the repository's common BSDL attribute parser. Resolve package-dependent descriptions before use. Runtime qualification remains pending.
+
+### BSDL register associations
+
+The planner reads `REGISTER_ACCESS` to resolve the DR width of additional instructions, including when RUNBIST selects a device-specific result register. It accepts associations to `BOUNDARY`, `BYPASS`, `DEVICE_ID`, and user registers with explicit lengths such as `RESULT[3] (RUNBIST)`. Later associations may reuse a previously declared user register and width. The planner checks any declared CAPTURES pattern length and derives no expected results from the pattern. When both the manifest and the BSDL supply a width, they must agree. Keep supplying `dr_bits` for an additional instruction whose BSDL has no association.
+
+The following manifest entry supplies three shift-in bits and derives the width from the BSDL. Use the part's Run-Test/Idle timing with `chain_program` for instructions that require a dwell before result capture.
+
+~~~json
+{"bsdl":"device.bsdl","instruction":"RUNBIST","data":"000"}
+~~~
+
+[IEEE 1149.1-2001, BSDL register access description](https://fiona.dmcs.pl/~cmaj/JTAG/JTAG_IEEE-Std-1149.1-2001.pdf#page=164)
 
 ## Paused and repeated scans
 
