@@ -6,7 +6,9 @@ interface jtag_if(input logic clk, rst_n);
   logic tms;
   logic tdi;
   wire tdo;
-  logic trst_n=1;
+  logic trst_drive=1;
+  tri trst_n;
+  assign trst_n=trst_drive;
   modport peer(input trst_n, tck, tms, tdi, output tdo);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
@@ -16,7 +18,7 @@ interface jtag_if(input logic clk, rst_n);
     tms=m; tdi=d; tick(); captured=tdo; tck=1; tick(); tck=0;
   endtask
   task automatic idle();
-    trst_n=1; tck='0; tms=1; tdi='0; tap_ready=0;
+    trst_drive=1; tck='0; tms=1; tdi='0; tap_ready=0;
   endtask
   task automatic transfer(
     input bit [31:0] data,

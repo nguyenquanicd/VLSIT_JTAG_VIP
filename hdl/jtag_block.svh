@@ -1,34 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Plan records are an exact count of identical TMS, TDI and TDO compare cycles.
+// A zero-count record in version 2 drives the optional reset pin without clocking TCK.
 task automatic replay_svf_plan(input string path,input int unsigned max_tck,
     output int unsigned executed,mismatches,first_mismatch_tck,output int unsigned status);
   typedef struct packed {
     int unsigned cycles;
-    bit tms,tdi;
+    bit [1:0] tms_or_trst;
+    bit tdi;
     bit [1:0] expected;
   } record_t;
   record_t records[$];
   int file_handle,fields;
+  int unsigned trst_records;
   string signature;
   longint unsigned cycles,tms_value,tdi_value,expected,total;
-  bit invalid,completed;
+  bit invalid,completed,has_trst_records,trst_asserted;
   executed=0; mismatches=0; first_mismatch_tck=0; status=1;
   if(!max_tck || max_tck>32'h7fffffff) return;
   file_handle=$fopen(path,"r");
   if(!file_handle) return;
-  invalid=$fscanf(file_handle,"%s",signature)!=1 || signature!="JTAG_CLOCK_PLAN_1";
+  invalid=$fscanf(file_handle,"%s",signature)!=1;
+  has_trst_records=signature=="JTAG_CLOCK_PLAN_2";
+  invalid|=!has_trst_records && signature!="JTAG_CLOCK_PLAN_1";
   total=0;
+  trst_records=0;
+  trst_asserted=0;
   while(!invalid && !$feof(file_handle)) begin
     fields=$fscanf(file_handle,"%d %d %d %d",cycles,tms_value,tdi_value,expected);
     if(fields==-1 && $feof(file_handle)) break;
-    if(fields!=4 || $isunknown({cycles,tms_value,tdi_value,expected}) ||
-       !cycles || cycles>max_tck-total || tms_value>1 || tdi_value>1 || expected>2) begin
+    if(fields!=4 || $isunknown({cycles,tms_value,tdi_value,expected})) begin
       invalid=1;
-    end else begin
-      total+=cycles;
-      records.push_back('{int'(cycles),tms_value[0],tdi_value[0],expected[1:0]});
+      break;
     end
+    if(cycles==0) begin
+      if(!has_trst_records || tms_value>2 || tdi_value || expected ||
+         trst_records>=max_tck) begin
+        invalid=1;
+        break;
+      end
+      trst_records++;
+      trst_asserted=tms_value==0;
+    end else if(cycles>max_tck-total || tms_value>1 || tdi_value>1 || expected>2 ||
+                (trst_asserted && (tms_value!=1 || tdi_value!=0 || expected!=2))) begin
+      invalid=1;
+      break;
+    end
+    total+=cycles;
+    records.push_back('{int'(cycles),tms_value[1:0],tdi_value[0],expected[1:0]});
   end
   $fclose(file_handle);
   if(invalid || !records.size()) return;
@@ -41,8 +59,17 @@ task automatic replay_svf_plan(input string path,input int unsigned max_tck,
       fork
         begin
           foreach(records[i]) begin
+            if(records[i].cycles==0) begin
+              tick();
+              case(records[i].tms_or_trst)
+                0: trst_drive=1'b0;
+                1: trst_drive=1'b1;
+                2: trst_drive=1'bz;
+              endcase
+              continue;
+            end
             repeat(records[i].cycles) begin
-              pulse(records[i].tms,records[i].tdi);
+              pulse(records[i].tms_or_trst[0],records[i].tdi);
               executed++;
               if(records[i].expected!=2 && captured!==records[i].expected[0]) begin
                 mismatches++;
@@ -105,7 +132,7 @@ endtask
 
 
 task automatic reset_pin(input int unsigned cycles=2);
-  tick(); trst_n=0; tap_ready=0; repeat(cycles) tick(); trst_n=1; tick();
+  tick(); trst_drive=0; tap_ready=0; repeat(cycles) tick(); trst_drive=1; tick();
 endtask
 
 

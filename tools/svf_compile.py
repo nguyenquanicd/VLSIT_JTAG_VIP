@@ -29,6 +29,7 @@ for prefix in ("DR", "IR"):
 STABLE = {"RESET", "IDLE", "DRPAUSE", "IRPAUSE"}
 SCAN_FIELD = re.compile(r"\s*(TDI|TDO|MASK|SMASK)\s*\(([0-9A-F\s]+)\)")
 REAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?")
+TRST_MODE = {"ON": 0, "OFF": 1, "Z": 2}
 
 
 @dataclass
@@ -48,6 +49,9 @@ class Compiler:
         self.clocks = 0
         self.records = []
         self.warnings = []
+        self.trst_mode = None
+        self.trst_records = 0
+        self.tap_commands_started = False
         self.state = "RESET"
         self.scan_fields = {name: Scan() for name in ("SIR", "SDR", "HIR", "HDR", "TIR", "TDR")}
         self.scan_end = {"IR": "IDLE", "DR": "IDLE"}
@@ -55,6 +59,8 @@ class Compiler:
         self.emit(1, count=5)
 
     def emit(self, tms, tdi=0, expect=2, count=1):
+        if self.trst_mode == "ON" and (tms, tdi, expect) != (1, 0, 2):
+            raise ValueError("release TRST before leaving TAP reset or scanning")
         if self.clocks + count > self.max_tck:
             raise ValueError("clock plan exceeds --max-tck")
         self.clocks += count
@@ -62,6 +68,23 @@ class Compiler:
             previous, *_ = self.records.pop()
             count += previous
         self.records.append((count, tms, tdi, expect))
+
+    def trst(self, mode):
+        if self.trst_mode == "ABSENT":
+            raise ValueError("TRST is declared absent")
+        if mode == "ABSENT":
+            if self.tap_commands_started or self.trst_records:
+                raise ValueError("place TRST ABSENT before TAP commands and other TRST modes")
+        elif mode in TRST_MODE:
+            if self.trst_records >= self.max_tck:
+                raise ValueError("TRST record count exceeds --max-tck")
+            self.records.append((0, TRST_MODE[mode], 0, 0))
+            self.trst_records += 1
+            if mode == "ON":
+                self.state = "RESET"
+        else:
+            raise ValueError("expected TRST ON, OFF, Z or ABSENT")
+        self.trst_mode = mode
 
     def path(self, states):
         for state in states:
@@ -212,6 +235,8 @@ class Compiler:
         parts = text.split(maxsplit=1)
         name, args = parts[0], parts[1] if len(parts) == 2 else ""
         words = args.split()
+        if name in {"SIR", "SDR", "STATE", "RUNTEST", "PIO"}:
+            self.tap_commands_started = True
         if name in self.scan_fields:
             self.scan_command(name, args)
         elif name in {"ENDIR", "ENDDR"} and args in {"IDLE", name[3:] + "PAUSE"}:
@@ -223,6 +248,8 @@ class Compiler:
                 self.path(words)
         elif name == "RUNTEST":
             self.runtest(words)
+        elif name == "TRST":
+            self.trst(args)
         elif name == "FREQUENCY" and not words:
             self.frequency_limit = None
         elif name == "FREQUENCY" and len(words) == 2 and words[1] == "HZ" and REAL.fullmatch(words[0]):
@@ -262,7 +289,8 @@ def main():
                 for warning in compiler.warnings:
                     print(f"statement {index}: warning: {warning}", file=sys.stderr)
                 compiler.warnings.clear()
-        lines = ["JTAG_CLOCK_PLAN_1", *(f"{n} {m} {d} {x}" for n, m, d, x in compiler.records)]
+        signature = "JTAG_CLOCK_PLAN_2" if compiler.trst_records else "JTAG_CLOCK_PLAN_1"
+        lines = [signature, *(f"{n} {m} {d} {x}" for n, m, d, x in compiler.records)]
         args.output.write_text("\n".join(lines) + "\n", encoding="ascii")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
