@@ -74,3 +74,7 @@ See [Map separate JTAG boundary observation cells and enable polarities](boundar
 ## Fixed-direction boundary pads
 
 See [Support fixed-direction pads in mapped boundary scan vectors](fixed_pad_cells.md). Runtime qualification remains NOT_RUN.
+
+## Auxiliary DR scans during boundary vectors
+
+See [Auxiliary DR scans during JTAG boundary vectors](boundary_aux_dr.md). Runtime qualification remains NOT_RUN.

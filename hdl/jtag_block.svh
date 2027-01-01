@@ -403,28 +403,54 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     input int unsigned active_stops[$]={},active_holds[$]={},
     input int unsigned vector_pause_counts[$]={},observe_cells[$]={},
     input bit enable_active_low[$]={});
+  int unsigned aux_widths[$];
+  bit aux_ir[$],aux_drive[$];
+  logic aux_captured[$];
+  boundary_vectors_aux(ir_widths,pad_counts,parked,sample_ir,active_ir,drive,enables,settle,
+                       final_pause,force_reset,release_chain,functional_pads,functional_oe,sensed,
+                       observed_oe,completed,status,cell_widths,value_cells,enable_cells,fill_cells,
+                       ir_stops,ir_holds,preload_stops,preload_holds,active_stops,active_holds,
+                       vector_pause_counts,observe_cells,enable_active_low,aux_widths,aux_ir,
+                       aux_drive,aux_captured);
+endtask
+
+task automatic boundary_vectors_aux(input int unsigned ir_widths[$],pad_counts[$],
+    input bit parked[$],sample_ir[$],active_ir[$],drive[$],enables[$],
+    input int unsigned settle[$],input int unsigned final_pause,
+    input bit force_reset,release_chain,
+    output logic functional_pads[$],functional_oe[$],sensed[$],observed_oe[$],
+    output int unsigned completed,status,
+    input int unsigned cell_widths[$],value_cells[$],enable_cells[$],
+    input bit fill_cells[$],
+    input int unsigned ir_stops[$],ir_holds[$],
+    input int unsigned preload_stops[$],preload_holds[$],
+    input int unsigned active_stops[$],active_holds[$],
+    input int unsigned vector_pause_counts[$],observe_cells[$],
+    input bit enable_active_low[$],
+    input int unsigned aux_widths[$],input bit aux_ir[$],aux_drive[$],
+    output logic aux_captured[$]);
   localparam int unsigned NO_CELL=32'hffff_ffff;
   typedef struct { int unsigned stops[$],holds[$]; } pause_plan_t;
   pause_plan_t vector_pauses[];
-  longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr;
-  int unsigned cursor,base,n,cell_base;
-  int unsigned widths[$],values[$],controls[$],observations[$];
+  longint unsigned total_ir,selected_ir,total_pads,physical_dr,active_dr,aux_bits,aux_ir_bits;
+  int unsigned cursor,base,n,cell_base,aux_cursor;
+  int unsigned widths[$],active_widths[$],values[$],controls[$],observations[$];
   bit active_low[$];
   bit mapped;
   bit preload[$],active[$],serial[$];
   logic captured_bits[$];
   status=1; completed=0;
   functional_pads.delete(); functional_oe.delete();
-  sensed.delete(); observed_oe.delete();
+  sensed.delete(); observed_oe.delete(); aux_captured.delete();
   if(!ir_widths.size() || !settle.size() || ir_widths.size()!=pad_counts.size() ||
-     parked.size()!=pad_counts.size()) return;
+     parked.size()!=pad_counts.size() || (aux_widths.size() && aux_widths.size()!=pad_counts.size())) return;
   mapped=cell_widths.size()!=0;
   if(mapped ? cell_widths.size()!=pad_counts.size() :
               (value_cells.size() || enable_cells.size() || fill_cells.size() ||
                observe_cells.size() || enable_active_low.size())) return;
-  total_ir=0; selected_ir=0; total_pads=0; physical_dr=0; active_dr=0;
+  total_ir=0; selected_ir=0; total_pads=0; physical_dr=0; active_dr=0; aux_bits=0; aux_ir_bits=0;
   foreach(ir_widths[i]) begin
-    int unsigned width;
+    int unsigned width,aux_width;
     if($isunknown({ir_widths[i],pad_counts[i]}) || ir_widths[i]<2 ||
        pad_counts[i]>32'h3fffffff || (!pad_counts[i] && parked[i])) return;
     width=mapped?cell_widths[i]:(pad_counts[i]?2*pad_counts[i]:1);
@@ -434,9 +460,15 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     if(pad_counts[i]) selected_ir+=ir_widths[i];
     total_pads+=pad_counts[i];
     physical_dr+=width;
-    active_dr+=parked[i]?1:width;
+    aux_width=aux_widths.size()?aux_widths[i]:0;
+    if($isunknown(aux_width) || (aux_width && pad_counts[i])) return;
+    if(aux_width) begin aux_bits+=aux_width; aux_ir_bits+=ir_widths[i]; end
+    active_widths.push_back(aux_width?aux_width:(parked[i]?1:width));
+    active_dr+=active_widths[i];
   end
   if(!total_pads || total_ir>32'h7fffffff || physical_dr>32'h7fffffff ||
+     active_dr>32'h7fffffff || aux_ir_bits!=aux_ir.size() ||
+     aux_bits*settle.size()>32'h7fffffff || (aux_drive.size() && aux_drive.size()!=aux_bits*settle.size()) ||
      selected_ir!=sample_ir.size() || selected_ir!=active_ir.size() ||
      total_pads*settle.size()!=drive.size() || drive.size()!=enables.size()) return;
   if(!valid_stops(ir_stops,ir_holds,total_ir) ||
@@ -498,12 +530,18 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       if(enables[at]!=(values[i]!=NO_CELL) || (values[i]==NO_CELL && drive[at])) return;
     end
   end
-  cursor=0; base=0;
+  cursor=0; base=0; aux_cursor=0;
   foreach(ir_widths[i]) begin
     bit sample_bypass,active_bypass;
     sample_bypass=1; active_bypass=1;
     for(int j=0;j<ir_widths[i];j++) begin
-      if(!pad_counts[i]) begin preload.push_back(1); active.push_back(1); end
+      if(!pad_counts[i]) begin
+        preload.push_back(1);
+        if(aux_widths.size() && aux_widths[i]) begin
+          active_bypass&=aux_ir[aux_cursor];
+          active.push_back(aux_ir[aux_cursor++]);
+        end else active.push_back(1);
+      end
       else begin
         preload.push_back(sample_ir[cursor]); active.push_back(active_ir[cursor]);
         sample_bypass&=sample_ir[cursor]; active_bypass&=active_ir[cursor];
@@ -511,6 +549,7 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
       end
     end
     if(pad_counts[i] && (sample_bypass || active_bypass)) return;
+    if(aux_widths.size() && aux_widths[i]>1 && active_bypass) return;
     if(parked[i]) for(int f=1;f<settle.size();f++) begin
       for(int j=0;j<pad_counts[i];j++) begin
         int unsigned at;
@@ -553,9 +592,14 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     // to an unintended output value before optional BYPASS release.
     base=(f+1<settle.size()?f+1:f)*total_pads;
     serial.delete();
-    n=0; cell_base=0;
+    n=0; cell_base=0; aux_cursor=f*aux_bits;
     foreach(pad_counts[i]) begin
-      if(!pad_counts[i] || parked[i]) serial.push_back(0);
+      if(aux_widths.size() && aux_widths[i]) begin
+        for(int j=0;j<active_widths[i];j++) begin
+          serial.push_back(aux_drive.size()?aux_drive[aux_cursor]:0);
+          aux_cursor++;
+        end
+      end else if(!pad_counts[i] || parked[i]) serial.push_back(0);
       else begin
         int start;
         start=serial.size();
@@ -575,7 +619,10 @@ task automatic boundary_vectors(input int unsigned ir_widths[$],pad_counts[$],
     else shift_sections(0,serial,active_stops,active_holds,final_pause,0,captured_bits);
     cursor=0; base=0;
     foreach(pad_counts[i]) begin
-      if(!pad_counts[i] || parked[i]) cursor++;
+      if(aux_widths.size() && aux_widths[i]) begin
+        for(int j=0;j<active_widths[i];j++) aux_captured.push_back(captured_bits[cursor+j]);
+        cursor+=active_widths[i];
+      end else if(!pad_counts[i] || parked[i]) cursor++;
       else begin
         for(int j=0;j<pad_counts[i];j++) begin
           sensed.push_back(observations[base+j]==NO_CELL ?
