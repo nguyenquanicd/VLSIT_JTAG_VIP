@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// A zero count denotes TRST. An all-ones count denotes parallel I/O.
-task automatic replay_svf_plan_with_pio(input string path,input int unsigned max_tck,
+// Counts outside the clock budget distinguish TRST, parallel I/O and SCK.
+task automatic replay_svf_plan_full(input string path,input int unsigned max_tck,
     output int unsigned executed,mismatches,first_mismatch_tck,
     output int unsigned pio_vectors,output longint unsigned pio_mismatches,
-    output int unsigned first_mismatch_vector,status);
+    output int unsigned first_mismatch_vector,sck_pulses,status);
   localparam int unsigned PIO_RECORD=32'hffffffff;
+  localparam int unsigned SCK_RECORD=32'hfffffffe;
   typedef struct packed {
     int unsigned cycles;
     bit [31:0] drive,high,detection,unknown_bits;
@@ -14,18 +15,21 @@ task automatic replay_svf_plan_with_pio(input string path,input int unsigned max
   int file_handle,fields;
   int unsigned trst_records,pio_records;
   string signature;
-  longint unsigned cycles,drive,high,expected,total;
-  bit invalid,completed,has_pio_records,has_trst_records,trst_asserted;
+  longint unsigned cycles,drive,high,expected,total,sck_dwell_periods;
+  bit invalid,completed,has_sck_records,has_pio_records,has_trst_records,trst_asserted;
   executed=0; mismatches=0; first_mismatch_tck=0; status=1;
   pio_vectors=0; pio_mismatches=0; first_mismatch_vector=0;
+  sck_pulses=0;
   if(!max_tck || max_tck>32'h7fffffff) return;
   file_handle=$fopen(path,"r");
   if(!file_handle) return;
   invalid=$fscanf(file_handle,"%s",signature)!=1;
-  has_pio_records=signature=="JTAG_CLOCK_PLAN_3";
+  has_sck_records=signature=="JTAG_CLOCK_PLAN_4";
+  has_pio_records=has_sck_records || signature=="JTAG_CLOCK_PLAN_3";
   has_trst_records=has_pio_records || signature=="JTAG_CLOCK_PLAN_2";
   invalid|=!has_trst_records && signature!="JTAG_CLOCK_PLAN_1";
   total=0;
+  sck_dwell_periods=0;
   trst_records=0;
   pio_records=0;
   trst_asserted=0;
@@ -36,7 +40,14 @@ task automatic replay_svf_plan_with_pio(input string path,input int unsigned max
       invalid=1;
       break;
     end
-    if(cycles==PIO_RECORD) begin
+    if(cycles==SCK_RECORD) begin
+      if(!has_sck_records || !drive || !high || expected ||
+         drive>max_tck || high>max_tck || drive*high>max_tck-sck_dwell_periods) begin
+        invalid=1;
+        break;
+      end
+      sck_dwell_periods+=drive*high;
+    end else if(cycles==PIO_RECORD) begin
       if(!has_pio_records || drive[63:32]!=0 || high[63:32]!=0 ||
          (drive[31:0] & expected[31:0])!=0 ||
          (expected[63:32] & ~expected[31:0])!=0 ||
@@ -75,6 +86,17 @@ task automatic replay_svf_plan_with_pio(input string path,input int unsigned max
       fork
         begin
           foreach(records[i]) begin
+            if(records[i].cycles==SCK_RECORD) begin
+              tick();
+              repeat(records[i].drive) begin
+                repeat(records[i].high) tick();
+                svf_sck=1;
+                repeat(records[i].high) tick();
+                svf_sck=0;
+                sck_pulses++;
+              end
+              continue;
+            end
             if(records[i].cycles==PIO_RECORD) begin
               tick();
               svf_pio_enable=records[i].drive;
@@ -120,6 +142,15 @@ task automatic replay_svf_plan_with_pio(input string path,input int unsigned max
     idle();
     status=4;
   end else status=mismatches?2:pio_mismatches?3:0;
+endtask
+
+task automatic replay_svf_plan_with_pio(input string path,input int unsigned max_tck,
+    output int unsigned executed,mismatches,first_mismatch_tck,
+    output int unsigned pio_vectors,output longint unsigned pio_mismatches,
+    output int unsigned first_mismatch_vector,status);
+  int unsigned sck_pulses;
+  replay_svf_plan_full(path,max_tck,executed,mismatches,first_mismatch_tck,
+                       pio_vectors,pio_mismatches,first_mismatch_vector,sck_pulses,status);
 endtask
 
 task automatic replay_svf_plan(input string path,input int unsigned max_tck,

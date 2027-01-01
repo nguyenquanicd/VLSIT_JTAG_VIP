@@ -31,6 +31,7 @@ SCAN_FIELD = re.compile(r"\s*(TDI|TDO|MASK|SMASK)\s*\(([0-9A-F\s]+)\)")
 REAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?")
 TRST_MODE = {"ON": 0, "OFF": 1, "Z": 2}
 PIO_RECORD = 0xffffffff
+SCK_RECORD = 0xfffffffe
 
 
 @dataclass
@@ -43,7 +44,7 @@ class Scan:
 
 
 class Compiler:
-    def __init__(self, max_tck, tck_hz, pio_pins=None):
+    def __init__(self, max_tck, tck_hz, pio_pins=None, sck_half_cycles=None):
         self.max_tck = max_tck
         self.tck_hz = tck_hz
         self.frequency_limit = None
@@ -55,6 +56,8 @@ class Compiler:
         self.pio_records = 0
         self.pio_pins = pio_pins or {}
         self.pio_map = []
+        self.sck_half_cycles = sck_half_cycles
+        self.sck_dwell_periods = 0
         self.tap_commands_started = False
         self.state = "RESET"
         self.scan_fields = {name: Scan() for name in ("SIR", "SDR", "HIR", "HDR", "TIR", "TDR")}
@@ -239,22 +242,28 @@ class Compiler:
             words = words[:-2]
 
         count = 0
+        clock = "TCK"
         if len(words) >= 2 and words[1] in {"TCK", "SCK"}:
-            if words[1] == "SCK":
-                raise ValueError("RUNTEST SCK requires control of the target system clock")
+            clock = words[1]
             if not words[0].isdigit() or not 0 < int(words[0]) <= 0xffffffff:
-                raise ValueError("RUNTEST TCK count must be between 1 and 4294967295")
+                raise ValueError(f"RUNTEST {clock} count must be between 1 and 4294967295")
             count = int(words[0])
             words = words[2:]
 
+        if clock == "SCK" and self.sck_half_cycles is None:
+            raise ValueError("supply --sck-half-cycles for RUNTEST SCK")
+        periods_per_pulse = self.sck_half_cycles if clock == "SCK" else 1
         if words or not count:
             if len(words) not in {2, 5} or words[1] != "SEC" or not REAL.fullmatch(words[0]):
                 raise ValueError("expected RUNTEST minimum time in SEC")
             if not self.tck_hz:
                 raise ValueError("supply --tck-hz for timed RUNTEST")
             minimum = Decimal(words[0])
-            required = max(1, self.time_in_clocks(minimum, self.tck_hz).to_integral_value(
-                rounding=ROUND_CEILING))
+            minimum_periods = self.time_in_clocks(minimum, self.tck_hz).to_integral_value(
+                rounding=ROUND_CEILING)
+            if minimum_periods > self.max_tck:
+                raise ValueError("RUNTEST minimum exceeds --max-tck")
+            required = max(1, (int(minimum_periods) + periods_per_pulse - 1) // periods_per_pulse)
             cycles = max(count, required)
             if len(words) == 5:
                 if words[2] != "MAXIMUM" or words[4] != "SEC" or not REAL.fullmatch(words[3]):
@@ -262,24 +271,30 @@ class Compiler:
                 maximum = Decimal(words[3])
                 if maximum <= minimum:
                     raise ValueError("RUNTEST maximum must exceed minimum")
-                if count and self.frequency_limit is not None:
+                if clock == "TCK" and count and self.frequency_limit is not None:
                     if self.time_in_clocks(maximum, self.frequency_limit) < count:
                         raise ValueError("RUNTEST TCK count cannot fit MAXIMUM at the FREQUENCY ceiling")
-                allowed = self.time_in_clocks(maximum, self.tck_hz).to_integral_value(
+                maximum_periods = self.time_in_clocks(maximum, self.tck_hz).to_integral_value(
                     rounding=ROUND_FLOOR)
+                allowed = int(min(maximum_periods, cycles * periods_per_pulse)) // periods_per_pulse
                 if allowed < required:
-                    raise ValueError("RUNTEST time window cannot fit whole TCK periods")
+                    raise ValueError(f"RUNTEST time window cannot fit whole {clock} periods")
                 cycles = min(cycles, allowed)
                 if self.state == self.run_state:
                     self.warnings.append(
                         "RUNTEST MAXIMUM bounds this dwell; a free-running TAP may have "
                         "already spent time in the run state before the command")
-            if cycles > self.max_tck:
-                raise ValueError("RUNTEST exceeds --max-tck")
-            count = int(cycles)
+            count = cycles
 
         self.move_stable(self.run_state)
-        self.emit(TAP[self.state].index(self.state), count=count)
+        if clock == "SCK":
+            dwell = count * periods_per_pulse
+            if self.sck_dwell_periods + dwell > self.max_tck:
+                raise ValueError("RUNTEST SCK dwell exceeds --max-tck")
+            self.records.append((SCK_RECORD, count, periods_per_pulse, 0))
+            self.sck_dwell_periods += dwell
+        else:
+            self.emit(TAP[self.state].index(self.state), count=count)
         self.move_stable(self.run_end)
 
     def command(self, text):
@@ -322,10 +337,13 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--max-tck", type=int, default=1_000_000)
     parser.add_argument("--tck-hz", type=Decimal)
+    parser.add_argument("--sck-half-cycles", type=int, metavar="N")
     parser.add_argument("--pio-pin", metavar="NAME=SLOT", action="append", default=[])
     args = parser.parse_args()
     if not 5 <= args.max_tck <= 0x7fffffff:
         parser.error("--max-tck must be between 5 and 2147483647")
+    if args.sck_half_cycles is not None and not 1 <= args.sck_half_cycles <= args.max_tck:
+        parser.error("--sck-half-cycles must be between 1 and --max-tck")
     if args.tck_hz is not None and (not args.tck_hz.is_finite() or args.tck_hz <= 0):
         parser.error("--tck-hz must be finite and positive")
     if args.source.resolve() == args.output.resolve():
@@ -344,7 +362,7 @@ def main():
         commands = text.split(";")
         if commands.pop().strip():
             raise ValueError("missing command terminator")
-        compiler = Compiler(args.max_tck, args.tck_hz, pio_pins)
+        compiler = Compiler(args.max_tck, args.tck_hz, pio_pins, args.sck_half_cycles)
         for index, statement in enumerate(commands, 1):
             if statement.strip():
                 try:
@@ -354,7 +372,12 @@ def main():
                 for warning in compiler.warnings:
                     print(f"statement {index}: warning: {warning}", file=sys.stderr)
                 compiler.warnings.clear()
-        version = 3 if compiler.pio_records else 2 if compiler.trst_records else 1
+        if compiler.sck_dwell_periods:
+            version = 4
+        elif compiler.pio_records:
+            version = 3
+        else:
+            version = 2 if compiler.trst_records else 1
         signature = f"JTAG_CLOCK_PLAN_{version}"
         lines = [signature, *(f"{n} {m} {d} {x}" for n, m, d, x in compiler.records)]
         args.output.write_text("\n".join(lines) + "\n", encoding="ascii")

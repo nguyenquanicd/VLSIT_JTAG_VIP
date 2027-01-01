@@ -14,12 +14,12 @@ The active BFM's TCK is half the frequency of its reference clock. Use a 2 MHz r
 | HIR, HDR, TIR, TDR | Prepend and append physical chain bits, including optional TDO checks. Length zero clears the respective field. |
 | ENDIR, ENDDR | Select IDLE or the corresponding Pause state after a scan. |
 | STATE | Stable-state transitions with default paths or an explicit legal TAP path. |
-| RUNTEST | Dwell for a TCK count, a minimum time, or both, with optional maximum time and stable TAP states. |
+| RUNTEST | Dwell for a TCK or SCK count, a minimum time, or both, with optional maximum time and stable TAP states. |
 | FREQUENCY | Validate a maximum frequency against the configured reference. |
 | TRST | Assert, deassert or release the optional reset pin, or declare it absent before TAP commands. |
 | PIOMAP, PIO | Bind parallel vector columns to fixture nets and apply drive and comparison operations alongside scans. |
 
-TDI, MASK and SMASK are remembered separately for each of the six scan, header and trailer commands. A new scan length requires a fresh TDI value and defaults omitted masks to all-care. SMASK positions marked don't-care drive zero. TDO expectations apply to the command that specifies them. Headers and trailers keep their configured TDO expectations until redefined. Commands may span multiple lines, end in semicolons and contain `!` or `//` line comments. The RUNTEST SCK form produces a compile error with the statement index.
+TDI, MASK and SMASK are remembered separately for each of the six scan, header and trailer commands. A new scan length requires a fresh TDI value and defaults omitted masks to all-care. SMASK positions marked don't-care drive zero. TDO expectations apply to the command that specifies them. Headers and trailers keep their configured TDO expectations until redefined. Commands may span multiple lines, end in semicolons and contain `!` or `//` line comments.
 
 ## Timed RUNTEST
 
@@ -33,6 +33,18 @@ With `--tck-hz 1000000`, the first command holds IDLE for 16 TCK periods and the
 The maximum applies to the clock records emitted for the command's dwell. When the TAP is already in the requested run state, the compiler reports that bench timing may include time spent there before the command. Use the configured clock rate throughout the replay to preserve the compiled dwell times.
 
 [Serial Vector Format Specification, Revision E, RUNTEST command](https://roos.com/roos/documentation.nsf/0c32be87a150d6a988256915007beaf9/92102f712ce51df48825783800832332/%24FILE/SerialVectorFormat_SVF_Spec_RevE.pdf#page=15)
+
+## System-clock RUNTEST
+
+Connect the target's system-clock stimulus input to `jtag_if.svf_sck`. Compile an SCK plan with `--sck-half-cycles N`, where each low or high half of a pulse occupies N reference-clock cycles. During the dwell, TCK stays low and the TAP remains in the selected stable state. SCK is driven low before and after the pulse train.
+
+~~~svf
+RUNTEST IDLE 20 SCK 90E-6 SEC MAXIMUM 100E-6 SEC ENDSTATE DRPAUSE;
+~~~
+
+With a 2 MHz reference, use `--tck-hz 1000000 --sck-half-cycles 4` for a 250 kHz SCK. This example emits 23 pulses over 92 microseconds of dwell, then uses TCK to reach DRPAUSE. The maximum bounds the whole-period dwell after reference-edge alignment. TCK transitions into and out of the run state are outside that dwell. The `FREQUENCY` ceiling applies to TCK. An SCK command without time limits needs only the half-cycle count.
+
+The plan bounds total SCK dwell independently of TCK, using `--max-tck` units of TCK periods. Compute SCK dwell in those units as the sum of pulse count times half-cycle count for each SCK record. Use `replay_svf_plan_full` or `jtag_svf_plan_seq` to obtain the separate completed SCK pulse count.
 
 ## Optional TAP reset
 
@@ -72,8 +84,15 @@ $display("SVF status=%0d TCK=%0d TDO errors=%0d first=%0d",
          seq.command.p_first_mismatch_tck);
 ~~~
 
-Set the driver watchdog to more than twice the plan's TCK count plus one reference cycle per physical TRST operation and PIO vector, with startup margin. A direct caller should initialize the driver pins with `idle()` and own them throughout replay. Status 0 indicates all comparisons matched, 1 indicates an invalid plan or bound, 2 indicates at least one TDO mismatch, 3 indicates PIO mismatches only, and 4 indicates reset or driver timeout. A TDO comparison to 0 or 1 treats X and Z as mismatches. The first TDO mismatch is a one-based TCK index including the initial reset clocks. The BFM continues through mismatches. After a reset or driver timeout, use the inherited UVM completion status before consuming partial outputs.
+Set the driver watchdog to more than twice the plan's TCK count and SCK dwell sum, plus one reference cycle per physical TRST operation, PIO vector and SCK record, with startup margin. A direct caller should initialize the driver pins with `idle()` and own them throughout replay. Status 0 indicates all comparisons matched, 1 indicates an invalid plan or bound, 2 indicates at least one TDO mismatch, 3 indicates PIO mismatches only, and 4 indicates reset or driver timeout. A TDO comparison to 0 or 1 treats X and Z as mismatches. The first TDO mismatch is a one-based TCK index including the initial reset clocks. The BFM continues through mismatches. After a reset or driver timeout, use the inherited UVM completion status before consuming partial outputs.
 
-Clock-only plans, including those with `TRST ABSENT`, use signature `JTAG_CLOCK_PLAN_1`. Plans with physical TRST operations use `JTAG_CLOCK_PLAN_2` and plans with PIO use `JTAG_CLOCK_PLAN_3`. All three versions encode clock records as a positive repeat count, TMS bit, TDI bit and TDO expectation. Expectation 2 skips comparison. Versions 2 and 3 accept records `0 mode 0 0`, where mode 0 asserts TRST, mode 1 deasserts it and mode 2 releases the drive. Version 3 accepts PIO records with first field 4294967295, followed by the drive-enable mask, the high-level mask and a combined detection field. The low 32 bits of the detection field enable comparisons and the high 32 bits select X comparisons. Fields are unsigned decimal integers. The TCK limit independently bounds the numbers of TRST and PIO records. Runtime qualification remains NOT_RUN.
+TCK-only plans, including those with `TRST ABSENT`, use signature `JTAG_CLOCK_PLAN_1`. Plans use version 2 for physical TRST operations, version 3 for PIO and version 4 for SCK. Each version also supports the earlier record types.
+
+- TCK records contain a positive repeat count within the TCK budget, the TMS bit, the TDI bit and the TDO expectation. Expectation 2 skips comparison.
+- TRST records contain `0 mode 0 0`. Mode 0 asserts TRST, mode 1 deasserts it and mode 2 releases the drive.
+- PIO records begin with 4294967295, followed by the drive-enable mask, the high-level mask and a detection field. Its low 32 bits enable comparisons and its high 32 bits select X comparisons.
+- SCK records begin with 4294967294, followed by the pulse count, the reference cycles per half-period and zero.
+
+All fields are unsigned decimal integers. The TCK limit independently bounds the numbers of TRST and PIO records and the total SCK dwell. Runtime qualification remains NOT_RUN.
 
 [Serial Vector Format Specification, Revision E](https://fiona.dmcs.pl/~rkielbik/nid/Serial_Vector_Format_%28SVF%29_Specification_Revision_E.pdf)
