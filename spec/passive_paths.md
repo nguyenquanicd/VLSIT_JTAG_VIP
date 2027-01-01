@@ -29,6 +29,23 @@ In the example the reset DR path is 33 bits. Selecting opcode 2 on TAP zero and 
 
 Runtime qualification remains NOT_RUN.
 
+## Generate paths from BSDL
+
+Run `python tools/bsdl_chain.py board.json --passive-sv` to emit `configure_bsdl_paths(cfg)`. Include the function in the bench and call it on a fresh `jtag_cfg` before starting the agent. The manifest is ordered from the TAP nearest TDO towards TDI. Paths are relative to the manifest. The function uses the declared IR width, restores IDCODE or BYPASS on reset, and maps public standard and `REGISTER_ACCESS` instructions with known widths.
+
+~~~json
+[
+  {
+    "bsdl": "near_tdo.bsdl",
+    "reset_opcode": "0001",
+    "opcodes": {"USER_SCAN": ["0010", "0110"]}
+  },
+  {"bsdl": "near_tdi.bsdl"}
+]
+~~~
+
+Use `reset_opcode` for an IDCODE declaration with multiple variants or don't-care bits. Use the optional `opcodes` object to provide the concrete variants of wildcard patterns used on the bus. Every concrete opcode explicitly listed by the BSDL remains mapped. Unmapped opcodes retain the monitor's unknown-width behavior. Instructions listed as private are omitted.
+
 ## Pause schedules for boundary scans
 
 See [Pause JTAG boundary scans at physical IR and DR offsets](boundary_pause.md). Runtime qualification remains NOT_RUN.

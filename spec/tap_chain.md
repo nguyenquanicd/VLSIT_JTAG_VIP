@@ -16,6 +16,12 @@ Use define_dr(words,n) and post_ir(words,packet) for custom register length and 
 
 At Update-IR and Update-DR, packet.side contains the entire previously active instruction. address holds its low 64 bits. data contains the new IR or DR value, with count valid bits. Prepare all capture replies before scan clocks when blocking_reply is enabled.
 
+### Configure custom DR paths from BSDL
+
+Run `python tools/bsdl_chain.py part.json --responder-sv` with a one-TAP manifest in the [passive configuration format](passive_paths.md#generate-paths-from-bsdl). Insert the emitted statement block in the bench before `tap.serve()`, with the responder interface named `tap`. Configure its IR width, IDCODE policy, and any standard boundary and test operations first. The emitted block checks the width and reset opcode and calls `define_dr` for the public custom instructions with a declared DR width.
+
+This configures the scan length. Use `post_ir` to queue capture values, `define_register` for persistent data, or the part-specific boundary and test APIs for functional effects. Standard instruction handlers and their capture values remain under the bench's control. A custom alias of a standard register uses the declared scan length and the usual custom reply path unless the bench configures its behavior separately.
+
 ## Example
 
 The first TAP bypasses. The middle TAP selects a custom 65-bit register with bit 72 set in its opcode. The last TAP selects IDCODE. Configure the physical TAP widths as 4, 73 and 5 before starting the responders.
