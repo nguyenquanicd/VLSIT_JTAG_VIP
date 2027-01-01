@@ -186,6 +186,7 @@ class jtag_chain_program_cmd extends jtag_service_item;
   int unsigned p_dr_holds[$]; // input
   int unsigned p_final_pause; // input
   int unsigned p_idle_cycles; // input
+  int unsigned p_scan_idle_cycles[$]; // optional per-DR dwell
   bit p_force_reset; // input
   logic p_ir_capture[$]; // output
   logic p_dr_capture[$]; // output
@@ -209,6 +210,7 @@ class jtag_chain_program_cmd extends jtag_service_item;
     p_dr_holds=src.p_dr_holds;
     p_final_pause=src.p_final_pause;
     p_idle_cycles=src.p_idle_cycles;
+    p_scan_idle_cycles=src.p_scan_idle_cycles;
     p_force_reset=src.p_force_reset;
     p_ir_capture=src.p_ir_capture;
     p_dr_capture=src.p_dr_capture;
@@ -228,7 +230,7 @@ class jtag_chain_program_cmd extends jtag_service_item;
     if(p_dr_stops!==other.p_dr_stops) return 0;
     if(p_dr_holds!==other.p_dr_holds) return 0;
     if(p_final_pause!==other.p_final_pause) return 0;
-    if(p_idle_cycles!==other.p_idle_cycles) return 0;
+    if(p_idle_cycles!==other.p_idle_cycles || p_scan_idle_cycles!==other.p_scan_idle_cycles) return 0;
     if(p_force_reset!==other.p_force_reset) return 0;
     if(p_ir_capture!==other.p_ir_capture) return 0;
     if(p_dr_capture!==other.p_dr_capture) return 0;
@@ -251,7 +253,8 @@ class jtag_chain_program_cmd extends jtag_service_item;
       p_force_reset,
       p_ir_capture,
       p_dr_capture,
-      p_status);
+      p_status,
+      p_scan_idle_cycles);
     status=p_status;
   endtask
 endclass

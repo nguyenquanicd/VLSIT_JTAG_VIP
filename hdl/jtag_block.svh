@@ -94,14 +94,17 @@ task automatic chain_program(input int unsigned ir_widths[$],dr_widths[$],
     input bit instructions[$],payload[$],input int unsigned scans,input bit keep_ir,
     input int unsigned ir_stops[$],ir_holds[$],dr_stops[$],dr_holds[$],
     input int unsigned final_pause,idle_cycles,input bit force_reset,
-    output logic ir_capture[$],dr_capture[$],output int unsigned status);
+    output logic ir_capture[$],dr_capture[$],output int unsigned status,
+    input int unsigned scan_idle_cycles[$]={});
   longint unsigned ir_total,dr_total,ir_active,dr_active;
   int pos,src;
   bit serial[$];
   logic outgoing[$];
   status=1; ir_capture.delete(); dr_capture.delete();
   if(!ir_widths.size() || ir_widths.size()!=dr_widths.size() || !scans ||
-     scans>32'h7fffffff) return;
+     scans>32'h7fffffff || (scan_idle_cycles.size() && scan_idle_cycles.size()!=scans)) return;
+  if($isunknown(idle_cycles)) return;
+  foreach(scan_idle_cycles[i]) if($isunknown(scan_idle_cycles[i])) return;
   if(keep_ir && (force_reset || !tap_ready || instructions.size() ||
                  ir_stops.size() || ir_holds.size())) return;
   ir_total=0; dr_total=0; ir_active=0; dr_active=0;
@@ -135,13 +138,15 @@ task automatic chain_program(input int unsigned ir_widths[$],dr_widths[$],
     end
   end
   src=0;
-  repeat(scans) begin
+  for(int f=0;f<scans;f++) begin
+    int unsigned dwell;
+    dwell=scan_idle_cycles.size()?scan_idle_cycles[f]:idle_cycles;
     serial.delete();
     foreach(dr_widths[i]) begin
       if(!dr_widths[i]) serial.push_back(0);
       else repeat(dr_widths[i]) begin serial.push_back(payload[src]); src++; end
     end
-    shift_sections(0,serial,dr_stops,dr_holds,final_pause,idle_cycles,outgoing);
+    shift_sections(0,serial,dr_stops,dr_holds,final_pause,dwell,outgoing);
     pos=0;
     foreach(dr_widths[i]) begin
       for(int j=0;j<dr_widths[i];j++) dr_capture.push_back(outgoing[pos+j]);

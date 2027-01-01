@@ -9,6 +9,8 @@ class jtag_transfer extends uvm_sequence_item;
   int unsigned bits;
   logic [31:0] shifted_out[$];
   int unsigned pause_entries,pause_clocks,resume_count;
+  longint unsigned idle_clocks,instruction_idle_clocks;
+  bit idle_clocks_known;
   int unsigned pause_offsets[$],pause_lengths[$];
   string reason;
   int unsigned path_widths[$];
@@ -69,6 +71,9 @@ class jtag_transfer extends uvm_sequence_item;
     bits=source.bits;
     shifted_out=source.shifted_out;
     pause_offsets=source.pause_offsets; pause_lengths=source.pause_lengths;
+    idle_clocks=source.idle_clocks;
+    instruction_idle_clocks=source.instruction_idle_clocks;
+    idle_clocks_known=source.idle_clocks_known;
     pause_entries=source.pause_entries;
     pause_clocks=source.pause_clocks;
     resume_count=source.resume_count;
@@ -78,6 +83,8 @@ class jtag_transfer extends uvm_sequence_item;
     jtag_transfer other;
     if(!$cast(other,rhs) || other==null) return 0;
     if(pause_offsets!=other.pause_offsets || pause_lengths!=other.pause_lengths) return 0;
+    if(idle_clocks!=other.idle_clocks || instruction_idle_clocks!=other.instruction_idle_clocks ||
+       idle_clocks_known!=other.idle_clocks_known) return 0;
     if(pause_entries!=other.pause_entries) return 0;
     if(pause_clocks!=other.pause_clocks) return 0;
     if(resume_count!=other.resume_count) return 0;
@@ -105,6 +112,9 @@ class jtag_transfer extends uvm_sequence_item;
                          pause_entries,pause_offsets,pause_lengths)};
     text={text,$sformatf(" pause_clocks=%0d",pause_clocks)};
     text={text,$sformatf(" resume_count=%0d",resume_count)};
+    if(idle_clocks_known)
+      text={text,$sformatf(" idle_clocks=%0d instruction_idle_clocks=%0d",
+                          idle_clocks,instruction_idle_clocks)};
     return text;
   endfunction
   virtual function void do_record(uvm_recorder recorder);
@@ -125,6 +135,9 @@ class jtag_transfer extends uvm_sequence_item;
     end
     recorder.record_field("pause_clocks",pause_clocks,32,UVM_DEC);
     recorder.record_field("resume_count",resume_count,32,UVM_DEC);
+    recorder.record_field("idle_clocks_known",idle_clocks_known,1,UVM_BIN);
+    recorder.record_field("idle_clocks",idle_clocks,64,UVM_DEC);
+    recorder.record_field("instruction_idle_clocks",instruction_idle_clocks,64,UVM_DEC);
     recorder.record_string("reason",reason);
   endfunction
   function new(string name="jtag_transfer");
@@ -220,7 +233,9 @@ class jtag_monitor extends uvm_monitor;
   int unsigned selected_widths[$];
   int unsigned reset_ones;
   bit synchronized_tap;
+  longint unsigned idle_since_update,idle_since_instruction;
   function void reset_paths(bit known);
+    idle_since_update=0; idle_since_instruction=0;
     selected_widths.delete();
     foreach(cfg.chain[i]) selected_widths.push_back(known?cfg.chain[i].reset_width:0);
   endfunction
@@ -272,12 +287,22 @@ class jtag_monitor extends uvm_monitor;
     end
     if($isunknown({p.trst_n,p.tck})) begin terminate_partial(0); return; end
     if(falling && (tap inside {8,15}) && scan!=null) begin
+      if(scan.instruction) idle_since_instruction=0;
+      idle_since_update=0;
       update_paths(); publish(scan); scan=null;
     end
     if(!rising) return;
     if($isunknown(p.tms)) begin terminate_partial(0); return; end
+    if(synchronized_tap && tap==1 && p.tms===0) begin
+      idle_since_update++; idle_since_instruction++;
+    end
     if(tap inside {3,10}) begin
       scan=begin_transfer("scan"); scan.instruction=tap==10; snapshot_path();
+      if(!scan.instruction && synchronized_tap) begin
+        scan.idle_clocks_known=1;
+        scan.idle_clocks=idle_since_update;
+        scan.instruction_idle_clocks=idle_since_instruction;
+      end
     end
     if(scan!=null) begin
       if((tap inside {5,12}) && !p.tms) begin

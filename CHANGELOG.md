@@ -121,3 +121,7 @@ See [Auxiliary DR scans during JTAG boundary vectors](spec/boundary_aux_dr.md). 
 ## BSDL-mapped TAP boundary scans
 
 Added explicit responder cell layout, shared controls, digital disable results and separate SAMPLE and PRELOAD opcodes. The controller now validates and drives shared control cells in mapped vectors. [Integration](spec/bsdl_tap_map.md). Runtime qualification deferred.
+
+## INTEST and RUNBIST
+
+Added core-side INTEST data and single-step timing, RUNBIST execution and retained result scanning, per-scan controller dwell, and passive Run-Test/Idle counts. [Integration](spec/internal_test.md). Runtime qualification deferred.
